@@ -5,5 +5,7 @@ services:
   tools:
     build: .
     restart: unless-stopped
+    # Static files behind nginx: a few MB per worker. A cap so a runaway cannot take the host's memory.
+    mem_limit: 128m
     ports:
       - "127.0.0.1:${TOOLS_PORT:-8080}:80"
