@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Resume studio</title>
+  <link rel="stylesheet" href="/styles/main.css?v=aede35c6" />
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <meta name="robots" content="noindex" />
+  <style>
+    main { max-width: 720px; margin: 24px auto 64px; padding: 0 20px; }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    .lead { color: var(--text-muted); line-height: 1.5; }
+    form, .card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 16px 0; }
+    label { display: block; font-size: 0.85rem; margin: 12px 0 4px; }
+    input, textarea { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; }
+    textarea { min-height: 160px; resize: vertical; }
+    button { margin-top: 12px; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; }
+    button.quiet { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .msg { min-height: 1.2em; color: var(--text-muted); }
+    .req { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand">🐙 Octopus Tools</a>
+      <nav>
+        <a href="/" class="nav-link">Home</a>
+        <a href="/resume/" class="nav-link active">Resume</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <h1>Resume studio</h1>
+    <p class="lead" id="lead">Ask for a copy. The owner reads the request and sends it if they want to.</p>
+
+    <form id="ask" class="card">
+      <label for="name">Name</label>
+      <input id="name" name="name" autocomplete="name" required />
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email" required />
+      <label for="note">What is it for?</label>
+      <textarea id="note" name="note"></textarea>
+      <button type="submit">Request the resume</button>
+      <p class="msg" id="ask-msg"></p>
+    </form>
+
+    <p id="signin" class="hidden"><a id="signin-link" href="https://auth.octopustechnology.net/login">Sign in</a> to edit your own resume.</p>
+
+    <section id="studio" class="hidden">
+      <form id="upload" class="card">
+        <label for="file">Upload a .docx</label>
+        <input id="file" name="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <button type="submit">Upload</button>
+        <p class="msg" id="up-msg"></p>
+      </form>
+      <form id="editor" class="card">
+        <label for="text">Resume</label>
+        <textarea id="text"></textarea>
+        <div class="row">
+          <button type="submit">Save</button>
+          <button type="button" class="quiet" id="download">Download</button>
+        </div>
+        <p class="msg" id="save-msg"></p>
+      </form>
+      <form id="job" class="card">
+        <label for="posting">Job posting</label>
+        <textarea id="posting" placeholder="Paste the posting. The draft can only use what is already in the resume."></textarea>
+        <button type="submit">Tailor</button>
+        <label for="draft">Draft</label>
+        <textarea id="draft" readonly></textarea>
+        <button type="button" class="quiet" id="use-draft">Use this version</button>
+        <p class="msg" id="job-msg"></p>
+      </form>
+      <section id="requests" class="card">
+        <h2>Requests</h2>
+        <div id="request-list"></div>
+      </section>
+    </section>
+  </main>
+  <script>
+    const API = 'https://cortex.octopustechnology.net';
+    const ask = document.getElementById('ask');
+    const studio = document.getElementById('studio');
+    const signin = document.getElementById('signin');
+    document.getElementById('signin-link').href = 'https://auth.octopustechnology.net/login?redirect=' + encodeURIComponent(location.href);
+
+    function say(id, text) { document.getElementById(id).textContent = text || ''; }
+
+    async function call(path, opt) {
+      try {
+        const res = await fetch(API + path, Object.assign({ credentials: 'include' }, opt));
+        const data = await res.json().catch(() => ({}));
+        return { status: res.status, data };
+      } catch (e) {
+        return { status: 0, data: { error: 'Could not reach the studio.' } };
+      }
+    }
+
+    function requestRow(r) {
+      const box = document.createElement('div');
+      box.className = 'req';
+      const p = document.createElement('p');
+      p.textContent = r.name + ' · ' + r.email + ' · ' + r.status;
+      const note = document.createElement('p');
+      note.textContent = r.note || '';
+      box.append(p, note);
+      if (r.status === 'new') {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const send = document.createElement('button');
+        send.type = 'button';
+        send.textContent = 'Send resume';
+        const drop = document.createElement('button');
+        drop.type = 'button';
+        drop.className = 'quiet';
+        drop.textContent = 'Dismiss';
+        send.addEventListener('click', () => act(r.id, 'send'));
+        drop.addEventListener('click', () => act(r.id, 'dismiss'));
+        row.append(send, drop);
+        box.append(row);
+      }
+      return box;
+    }
+
+    async function act(id, what) {
+      const out = await call('/api/resume/requests/' + id + '/' + what, { method: 'POST' });
+      if (what === 'send' && out.data && out.data.sent === false && out.data.reason === 'mail-not-configured') {
+        say('save-msg', 'Mail is not set up. Download the resume and send it to ' + (out.data.email || 'them') + ' yourself.');
+      }
+      load();
+    }
+
+    async function load() {
+      const out = await call('/api/resume');
+      if (out.status === 200 && out.data) {
+        ask.classList.add('hidden');
+        signin.classList.add('hidden');
+        studio.classList.remove('hidden');
+        document.getElementById('lead').textContent = 'This copy stays on your account. Nothing here is in git.';
+        document.getElementById('text').value = out.data.text || '';
+        const list = document.getElementById('request-list');
+        list.replaceChildren();
+        (out.data.requests || []).forEach(r => list.append(requestRow(r)));
+        if (!out.data.requests || !out.data.requests.length) {
+          const empty = document.createElement('p');
+          empty.textContent = 'No requests yet.';
+          list.append(empty);
+        }
+        return;
+      }
+      studio.classList.add('hidden');
+      ask.classList.remove('hidden');
+      if (out.status === 401) signin.classList.remove('hidden');
+    }
+
+    ask.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      say('ask-msg', '');
+      const out = await call('/api/resume/request', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('name').value,
+          email: document.getElementById('email').value,
+          note: document.getElementById('note').value,
+        }),
+      });
+      say('ask-msg', out.status === 200 ? 'Request sent. The owner will read it.' : ((out.data && out.data.error) || 'Could not send that.'));
+    });
+
+    document.getElementById('upload').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const file = document.getElementById('file').files[0];
+      if (!file) return say('up-msg', 'Choose a .docx file.');
+      const body = new FormData();
+      body.append('file', file);
+      const res = await fetch(API + '/api/resume/upload', { method: 'POST', credentials: 'include', body });
+      const data = await res.json().catch(() => ({}));
+      say('up-msg', res.ok ? 'Uploaded.' : (data.error || 'Upload failed.'));
+      if (res.ok) load();
+    });
+
+    document.getElementById('editor').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const out = await call('/api/resume', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: document.getElementById('text').value }),
+      });
+      say('save-msg', out.status === 200 ? 'Saved.' : ((out.data && out.data.error) || 'Save failed.'));
+    });
+
+    document.getElementById('download').addEventListener('click', () => {
+      window.location = API + '/api/resume/download';
+    });
+
+    document.getElementById('job').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      say('job-msg', 'Working…');
+      const out = await call('/api/resume/tailor', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ job: document.getElementById('posting').value }),
+      });
+      if (out.status !== 200) return say('job-msg', (out.data && out.data.error) || 'Tailoring failed.');
+      document.getElementById('draft').value = out.data.text || '';
+      say('job-msg', 'Draft ready. It is not saved until you use it.');
+    });
+
+    document.getElementById('use-draft').addEventListener('click', async () => {
+      document.getElementById('text').value = document.getElementById('draft').value;
+      const out = await call('/api/resume', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: document.getElementById('draft').value }),
+      });
+      say('job-msg', out.status === 200 ? 'That version is saved.' : ((out.data && out.data.error) || 'Save failed.'));
+    });
+
+    load();
+  </script>
+</body>
+</html>
