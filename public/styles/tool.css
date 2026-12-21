@@ -79,8 +79,11 @@ table.data { width: 100%; border-collapse: collapse; font-size: 0.83rem;
 table.data th {
   text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--text-muted); font-weight: 600; padding: 0 12px 7px 0;
-  font-family: system-ui, sans-serif; white-space: nowrap;
+  font-family: system-ui, sans-serif;
+  /* layout-ok: nowrap-label — short heads (#, Network, WPM); every table.data is inside .table-wrap */
+  white-space: nowrap;
 }
+/* layout-ok: nowrap — cells are addresses and counts that stay whole; .table-wrap scrolls them */
 table.data td { padding: 5px 12px 5px 0; border-top: 1px solid var(--border); white-space: nowrap; }
 
 .tabbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
