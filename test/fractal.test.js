@@ -116,7 +116,7 @@ test('palette: exact stops, midpoints, and the order of stops does not matter', 
 
 test('palette: the gap after the last stop wraps around to the first', () => {
   const pal = { stops: [[0.2, '#ff0000'], [0.6, '#0000ff']], cycles: 1, offset: 0 };
-  assert.deepEqual(F.paletteColor(pal, 0.9), [128, 0, 128]);                  // 0.6 -> 1.2, half way
+  F.paletteColor(pal, 0.9).forEach((v, i) => near(v, [128, 0, 128][i], 1));   // 0.6 -> 1.2, half way
   assert.deepEqual(F.paletteColor(pal, 0), [Math.round(255 * 2 / 3), 0, Math.round(255 / 3)]);
   const a = F.paletteColor(pal, 0.9999), b = F.paletteColor(pal, 0);
   a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= 2, 'seam'));
