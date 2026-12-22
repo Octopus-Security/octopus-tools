@@ -70,7 +70,9 @@ const classesOf   = el => (el.attrs && el.attrs.class ? el.attrs.class.split(/\s
 function matches(el, selector) {
   // Only what the pages use: ".a", ".a.b", and ".a .b" (descendant).
   const parts = selector.trim().split(/\s+/);
-  const own   = parts[parts.length - 1].split('.').filter(Boolean);
+  const last  = parts[parts.length - 1];
+  if (!last.startsWith('.')) { if (el.tag !== last.split('.')[0]) return false; }   // a leading tag name: "script", "link"
+  const own   = (last.startsWith('.') ? last : last.slice(last.indexOf('.') < 0 ? last.length : last.indexOf('.'))).split('.').filter(Boolean);
   if (!own.every(c => classesOf(el).includes(c))) return false;
   let node = el.parent;
   for (let i = parts.length - 2; i >= 0; i--) {
@@ -331,6 +333,77 @@ test('fractal.html loads its module, builds its controls and draws', () => {
   assert.equal(JSON.parse(d.getElementById('fxText').value).kind, 'mandelbrot');
   const sizes = text('fxSize');
   for (const want of ['1080×720', '1080×2400', '3840×2160', 'Custom']) assert.ok(sizes.includes(want), want);
+});
+
+function bootFractal(extra) {
+  const timers = [];
+  class ImageData { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } }
+  const s = boot('fractal.html', Object.assign({
+    URL, ImageData, performance: { now: () => 0 }, requestAnimationFrame: fn => (timers.push(fn), 1),
+    setTimeout: (fn, ms) => (timers.push(Object.assign(() => fn(), { ms })), timers.length), clearTimeout: () => {},
+    matchMedia: () => ({ matches: false }), location: { hash: '', href: 'https://x.test/fractal.html' },
+    history: { replaceState() {} }, ResizeObserver: undefined, addEventListener() {},
+  }, extra));
+  // flush(true) runs only the 300 ms hash/text timer and drops the drawing timers (a loop over
+  // hundreds of edits would otherwise render hundreds of full pictures)
+  return { s, flush: only => timers.splice(0).filter(fn => !only || fn.ms === 300).forEach(fn => fn(0)) };
+}
+
+test('fractal.html: every option, at its edges and half typed, leaves a valid recipe and a picture', () => {
+  const { s, flush } = bootFractal();
+  const d = s.document, ctl = d.getElementById('fxControls');
+  const keys = [];
+  for (const host of ['fxShape', 'fxJulia', 'fxColour', 'fxLight', 'fxAdjust', 'fxAnim'])
+    for (const m of d.getElementById(host).innerHTML.matchAll(/id="fxs-([a-z]+)" data-key/g)) keys.push(m[1]);
+  assert.ok(keys.length >= 25, 'found only ' + keys.length + ' sliders');
+  const status = () => d.getElementById('fxStatus').textContent;
+  const read = () => JSON.parse(d.getElementById('fxText').value);
+  for (const kind of ['mandelbrot', 'julia', 'phoenix', 'newton']) {
+    ctl.fire('click', { target: { dataset: { kind }, closest() { return this; } } }); flush(true);
+    for (const key of keys) {
+      for (const value of ['0', '1', '-1', '5', '99999', '-99999', '0.5', '', '-', '.', '1e', 'abc']) {
+        const before = read();
+        ctl.fire('input', { target: { dataset: { key }, value } }); flush(true);
+        assert.doesNotMatch(status(), /must be|Unknown|Unsupported|needs/, `${kind} ${key}=${JSON.stringify(value)}: ${status()}`);
+        const after = read();
+        assert.equal(after.kind, kind);
+        if (value === '' || value === '-' || value === '.' || value === '1e' || value === 'abc')
+          assert.deepEqual(after, before, `${kind} ${key}=${JSON.stringify(value)} changed the recipe while only half typed`);
+        // the recipe the page now holds must itself be accepted by the validator unchanged
+        const v = s.Fractal.validateRecipe(after);
+        assert.ok(v.ok && v.clamped.length === 0, `${kind} ${key}=${value}: ${v.error || 'out of range: ' + v.clamped}`);
+      }
+    }
+  }
+});
+
+test('fractal.html: the worker is started with the stamps of the files this page links', () => {
+  const urls = [];
+  class Worker { constructor(u) { urls.push(u); this.posted = []; Worker.all.push(this); } postMessage(m) { this.posted.push(m); } terminate() {} }
+  Worker.all = [];
+  const { s } = bootFractal({ Worker });
+  const html = fs.readFileSync(path.join(pub, 'fractal.html'), 'utf8');
+  const stamp = f => new RegExp('/scripts/' + f.replace('.', '\\.') + '\\?v=([0-9a-f]+)').exec(html)[1];
+  const u = new URL(urls[0], 'https://x.test');
+  assert.equal(u.pathname, '/scripts/fractal-worker.js');
+  assert.equal(u.searchParams.get('v'), stamp('fractal-worker.js'));
+  assert.equal(u.searchParams.get('m'), stamp('fractal.js'), 'the worker would import a different fractal.js from the page');
+  assert.ok(Worker.all[0].posted.length >= 1, 'the first draw was not sent to the worker');
+  // the recipe in the job is plain data (structured-clone safe)
+  assert.doesNotThrow(() => JSON.stringify(Worker.all[0].posted[0]));
+  assert.ok(s.Fractal);
+});
+
+test('fractal.html: a worker that fails hands its job back to the page, which still draws', () => {
+  class Worker { constructor() { Worker.all.push(this); } postMessage() {} terminate() {} }
+  Worker.all = [];
+  const { s, flush } = bootFractal({ Worker });
+  const d = s.document;
+  Worker.all[0].onerror({});                 // the worker died holding the first draw
+  flush();
+  assert.match(d.getElementById('fxStatus').textContent, /^(\d+%)?$/);
+  d.getElementById('fxControls').fire('input', { target: { dataset: { key: 'fold' }, value: '4' } }); flush();
+  assert.equal(JSON.parse(d.getElementById('fxText').value).fold, 4);
 });
 
 test('each page loads the script it uses, and uses the script it loads', () => {

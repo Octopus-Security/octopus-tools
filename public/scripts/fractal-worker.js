@@ -14,7 +14,10 @@
  */
 (function (global) {
   const m = /[?&]m=([0-9a-f]+)/.exec(global.location ? global.location.search : '');
-  const MATH_URL = '/scripts/fractal.js' + (m ? '?v=' + m[1] : '');
+  // No stamp means the page could not say which fractal.js it was built with. Refuse, loudly: the
+  // page then renders on its own thread, rather than this worker importing an unversioned copy.
+  if (!m) throw new Error('fractal-worker.js needs ?m=<stamp of fractal.js>');
+  const MATH_URL = '/scripts/fractal.js?v=' + m[1];
   global.importScripts(MATH_URL);
 
   let wanted = 0;                                   // the newest job id; older ones stop at their next step

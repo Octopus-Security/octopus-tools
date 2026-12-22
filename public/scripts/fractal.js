@@ -648,8 +648,21 @@
     return validateRecipe(r).recipe;
   }
 
+  /**
+   * What a number field's text means, for the page's controls. A field that is empty or only
+   * partly typed ("", "-", ".", "1e", "-.") is NOT a number yet: this returns null so the page
+   * leaves the picture alone, never NaN. A real number is moved into [min, max].
+   */
+  function readNumber(text, min, max) {
+    const t = String(text === undefined || text === null ? '' : text).trim();
+    if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
+    const v = Number(t);
+    if (!Number.isFinite(v)) return null;
+    return Math.min(max, Math.max(min, v));
+  }
+
   const API = {
-    KINDS, COLOR_MODES, TRAP_SHAPES, CLAMPS, OPTION_DEFAULTS, DEFAULT_PALETTE, PALETTES, SPOTS,
+    readNumber, KINDS, COLOR_MODES, TRAP_SHAPES, CLAMPS, OPTION_DEFAULTS, DEFAULT_PALETTE, PALETTES, SPOTS,
     defaultRecipe, randomRecipe, parseColor, toHex, compilePalette, paletteAt, paletteColor,
     pixelToComplex, pan, zoomAt, prepare, iterate, escape, adjustRgb, renderRows, render, runJob,
     validateRecipe, parseRecipe, stringify, encodeHash, decodeHash,
