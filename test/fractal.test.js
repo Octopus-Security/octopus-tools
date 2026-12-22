@@ -443,3 +443,80 @@ test('the worker script loads fractal.js by a stamped address and renders on req
   while (later.length) later.shift()();
   assert.equal(posted[posted.length - 1].stage, 'done');
 });
+
+// ── Options: every control, as the page builds the recipe from it ───────────
+
+const vm = require('node:vm');
+const sliders = () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'fractal.html'), 'utf8');
+  const body = /const SLIDERS = \[([\s\S]*?)\n    \];/.exec(html)[1];
+  const grp = (r, k) => Object.assign({}, F.OPTION_DEFAULTS[k], r[k]);
+  const setGrp = (r, k, f, v) => { r[k] = grp(r, k); r[k][f] = v; };
+  return vm.runInNewContext('[' + body + ']', { grp, setGrp, log2s: Math.log2, isJ: r => r.kind === 'julia' || r.kind === 'phoenix', Math });
+};
+const distinct = d => { const s = new Set(); for (let i = 0; i < d.length; i += 4) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size; };
+const runAll = (recipe, W, H) => {
+  const parts = [];
+  F.runJob({ id: 1, recipe, W, H }, (m) => parts.push(m), () => true, fn => fn());
+  assert.equal(parts[parts.length - 1].stage, 'done');
+  const out = new Uint8ClampedArray(W * H * 4);
+  for (const m of parts) if (m.stage === 'band') out.set(m.data, m.y0 * W * 4);
+  return out;
+};
+
+test('readNumber: half-typed text is not a number, real numbers are moved into range', () => {
+  for (const t of ['', ' ', '-', '+', '.', '-.', '1e', '1e-', 'abc', '1,5', '--1', null, undefined]) assert.equal(F.readNumber(t, -5, 5), null, JSON.stringify(t));
+  assert.equal(F.readNumber('2.5', 0, 5), 2.5);
+  assert.equal(F.readNumber('-3', -5, 5), -3);
+  assert.equal(F.readNumber('99', 0, 5), 5);
+  assert.equal(F.readNumber('-99', 0, 5), 0);
+  assert.equal(F.readNumber('.5', 0, 5), 0.5);
+  assert.equal(F.readNumber('1e2', 0, 500), 100);
+  assert.equal(F.readNumber('5.', 0, 9), 5);
+});
+
+test('every slider, at its edges, on every kind: valid, rendered, not blank, no NaN', () => {
+  const S = sliders();
+  assert.ok(S.length >= 25);
+  const combos = [];
+  for (const kind of F.KINDS) { for (const mode of F.COLOR_MODES) combos.push([kind, mode, false]); combos.push([kind, 'smooth', true]); }
+  for (const [kind, mode, light] of combos) for (const row of S) {
+    const [group, key, , min, max, , nmin, nmax, get, set] = row;
+    for (const v of [min, max, nmin, nmax, (min + max) / 2]) {
+      const r = F.defaultRecipe(); r.kind = kind; r.color = mode;
+      if (kind === 'newton') r.power = 3;
+      if (kind === 'phoenix') r.p = -0.5;
+      if (light) r.light = Object.assign({}, F.OPTION_DEFAULTS.light, { on: true });
+      set(r, v);
+      const ok = F.validateRecipe(r);
+      const what = `${kind}/${mode}/light=${light} ${key}=${v}`;
+      assert.ok(ok.ok, what + ': ' + ok.error);
+      assert.ok(Number.isFinite(get(ok.recipe)), what + ': the control would show NaN');
+      const px = runAll(ok.recipe, 16, 10);
+      assert.equal(px.length, 16 * 10 * 4);
+      // zoomed far in (size) a view can be one flat colour, and brightness -1 or contrast 0 is black on purpose, and a number typed past the slider (c = 10) sends every point away at once
+      if (key !== 'size' && group !== 'adjust' && v >= min && v <= max) assert.ok(distinct(px) >= 2, what + ': blank picture');
+    }
+  }
+});
+
+test('a recipe built the way the page builds it, option after option, stays valid and drawable', () => {
+  const S = sliders(), byKey = Object.fromEntries(S.map(s => [s[1], s]));
+  let r = F.defaultRecipe();
+  for (const row of S) {
+    const [, key, , min, max, , nmin, nmax, , set] = row;
+    for (const raw of [String(min), String(max), '', '-', String((min + max) / 2)]) {
+      const v = F.readNumber(raw, nmin, nmax);
+      if (v === null) continue;
+      const next = JSON.parse(JSON.stringify(r)); byKey[key][9](next, v);
+      const ok = F.validateRecipe(next);
+      assert.ok(ok.ok, key + ' ' + raw + ': ' + ok.error);
+      r = ok.recipe;
+    }
+    assert.ok(distinct(runAll(r, 20, 12)) >= 1);
+  }
+  // all of it survives the text form the page puts in the URL and the box
+  const back = F.parseRecipe(F.stringify(r));
+  assert.ok(back.ok && back.clamped.length === 0, back.error);
+  assert.deepEqual(F.decodeHash(F.encodeHash(r)).recipe, r);
+});

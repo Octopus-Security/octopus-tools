@@ -6,7 +6,7 @@
   <title>Octopus Tools — Fractal Generator</title>
   <link rel="stylesheet" href="/styles/main.css?v=aede35c6" />
   <link rel="stylesheet" href="/styles/tool.css?v=f3fb6f6a" />
-  <link rel="prefetch" href="/scripts/fractal-worker.js?v=12e8e32e" />
+  <link rel="prefetch" href="/scripts/fractal-worker.js?v=c77128a2" />
   <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <link rel="manifest" href="/brand/site.webmanifest" crossorigin="anonymous">
@@ -192,7 +192,7 @@
     <a href="/">Octopus Tools</a>
   </footer>
 
-  <script src="/scripts/fractal.js?v=f0250069"></script>
+  <script src="/scripts/fractal.js?v=21d939fd"></script>
   <script>
   (function () {
     'use strict';
@@ -209,26 +209,35 @@
     const status = msg => { $('fxStatus').textContent = msg || ''; };
 
     // ── Rendering: a worker when there is one, the page's own thread when not ──────
+    // The stamps come from the real <script>/<link> addresses (parsed, not pattern-matched). With no
+    // stamp for fractal.js the page does NOT start a worker: the worker would import an unversioned
+    // fractal.js, which a CDN can serve stale, so it renders on the page's own thread instead.
     const stampOf = name => {
-      const el = document.querySelector(`[href*="${name}"], [src*="${name}"]`);
-      const m = el && /[?&]v=([0-9a-f]+)/.exec(el.getAttribute ? el.getAttribute('href') || el.getAttribute('src') || '' : '');
-      return m ? m[1] : '';
+      const el = [...document.querySelectorAll('script'), ...document.querySelectorAll('link')]
+        .find(e => new RegExp('/' + name.replace('.', '\\.') + '(\\?|$)').test(e.getAttribute('src') || e.getAttribute('href') || ''));
+      if (!el) return '';
+      try { return new URL(el.getAttribute('src') || el.getAttribute('href'), document.baseURI || location.href).searchParams.get('v') || ''; } catch (e) { return ''; }
     };
     function makeRenderer(onMessage) {
-      let id = 0, worker = null, wanted = 0;
+      let id = 0, worker = null, wanted = 0, lastJob = null;
+      const local = job => F.runJob(job, msg => onMessage(msg), i => i === wanted, fn => setTimeout(fn, 0));
       if (typeof Worker === 'function') {
         try {
           const v = stampOf('fractal-worker.js'), m = stampOf('fractal.js');
-          worker = new Worker('/scripts/fractal-worker.js?v=' + v + '&m=' + m);
-          worker.onmessage = e => onMessage(e.data);
-          worker.onerror = () => { worker = null; };
+          if (m) {
+            worker = new Worker('/scripts/fractal-worker.js?v=' + (v || m) + '&m=' + m);
+            worker.onmessage = e => onMessage(e.data);
+            // A worker that fails (cannot load, throws): carry on, and redo the job it was holding, here.
+            worker.onerror = () => { worker = null; if (lastJob && lastJob.id === wanted) local(lastJob); };
+            worker.onmessageerror = worker.onerror;
+          }
         } catch (e) { worker = null; }
       }
       return {
         start(job) {
-          job.id = ++id; wanted = id;
-          if (worker) worker.postMessage(job);
-          else F.runJob(job, (msg) => onMessage(msg), i => i === wanted, fn => setTimeout(fn, 0));
+          job.id = ++id; wanted = id; lastJob = job;
+          if (worker) { try { worker.postMessage(job); } catch (e) { worker = null; local(job); } }
+          else local(job);
           return job.id;
         },
         current() { return wanted; },
@@ -269,7 +278,7 @@
     function draw(full, r, div) {
       sizeCanvas();
       inFlight = true;
-      main.start({ recipe: r || recipe, W, H, quick: !full, div: div || 8 });
+      main.start({ recipe: clone(r || recipe), W, H, quick: !full, div: div || 8 });   // a copy: later edits must not reach a job in progress
     }
     /** After a change: a quick picture at once, the full one when things go quiet. */
     function changed() {
@@ -443,18 +452,18 @@
       const el = e.target;
       if (el.dataset && el.dataset.key) {
         const s = byKey[el.dataset.key]; if (!s) return;
-        let v = parseFloat(el.value);
-        if (!Number.isFinite(v)) return;
-        const nmin = s[6], nmax = s[7];
-        v = Math.min(nmax, Math.max(nmin, v));
-        s[9](recipe, v);
-        const ok = F.validateRecipe(recipe);          // keeps every field inside its clamp
-        if (ok.ok) { const keepAnim = recipe; recipe = ok.recipe; void keepAnim; }
+        const v = F.readNumber(el.value, s[6], s[7]);
+        if (v === null) { if (e.type === 'change') syncUi(); return; }   // empty or half-typed: leave the picture alone; on leaving the field, show the real value again
+        const next = clone(recipe);
+        s[9](next, v);
+        const ok = F.validateRecipe(next);            // keeps every field inside its clamp
+        if (!ok.ok) { status(ok.error); syncUi(); return; }
+        recipe = ok.recipe;
         changed();
       } else if (el.dataset && el.dataset.stop !== undefined) {
         const s = recipe.palette.stops[+el.dataset.stop]; if (!s) return;
         if (el.dataset.f === 'color') s[1] = el.value;
-        else { const v = parseFloat(el.value); if (!Number.isFinite(v)) return; s[0] = Math.min(1, Math.max(0, v)); }
+        else { const v = F.readNumber(el.value, 0, 1); if (v === null) { if (e.type === 'change') syncUi(); return; } s[0] = v; }
         changed();
       }
     }
