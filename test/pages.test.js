@@ -109,7 +109,14 @@ function wrap(el) {
       toggle: (c, on) => { on ? api.classList.add(c) : api.classList.remove(c); },
       contains: c => classesOf(el).includes(c)
     },
-    addEventListener() {},
+    handlers: {},
+    addEventListener(type, fn) { (api.handlers[type] = api.handlers[type] || []).push(fn); },
+    fire(type, ev) { (api.handlers[type] || []).forEach(fn => fn(ev)); },
+    // Enough of an element for the canvas-and-controls pages; none of it draws anything.
+    getContext: () => ({ putImageData() {}, drawImage() {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 360 }),
+    setAttribute(k, v) { el.attrs[k] = String(v); }, getAttribute: k => (k in el.attrs ? el.attrs[k] : null),
+    closest: () => api, focus() {}, select() {}, click() {}, remove() {}, setPointerCapture() {},
     appendChild(child) { el.children.push(child._node); child._node.parent = el; return child; },
     append(...kids) { kids.forEach(k => api.appendChild(k)); },
     querySelectorAll(sel) { return descendants(el).filter(d => matches(d, sel)).map(wrap); },
@@ -130,11 +137,13 @@ function makeDocument(html) {
   const root = parse(html);
   const all  = descendants(root);
   return {
-    getElementById: id  => { const n = all.find(e => e.attrs && e.attrs.id === id); return n ? wrap(n) : null; },
+    getElementById: id  => { const n = descendants(root).find(e => e.attrs && e.attrs.id === id); return n ? wrap(n) : null; },
     createElement:  tag => wrap({ tag, attrs: {}, children: [], parent: null }),
     querySelector:  sel => { const n = all.find(e => matches(e, sel)); return n ? wrap(n) : null; },
     querySelectorAll: sel => all.filter(e => matches(e, sel)).map(wrap),
-    addEventListener() {}
+    addEventListener() {},
+    body: { appendChild() {} },
+    activeElement: null
   };
 }
 
@@ -268,14 +277,70 @@ test('password-generator.html picks with crypto.getRandomValues and without modu
   assert.equal(calls, 3);
 });
 
+test('fractal.html loads its module, builds its controls and draws', () => {
+  const timers = [];
+  class ImageData { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } }
+  const s = boot('fractal.html', {
+    ImageData, performance: { now: () => 0 }, requestAnimationFrame: fn => (timers.push(fn), 1),
+    setTimeout: fn => (timers.push(fn), timers.length), clearTimeout: () => {},
+    matchMedia: () => ({ matches: false }), location: { hash: '', href: 'https://x.test/fractal.html' },
+    history: { replaceState() {} }, ResizeObserver: undefined, addEventListener() {},
+  });
+  const flush = () => timers.splice(0).forEach(fn => fn(0));
+  assert.ok(s.Fractal, 'fractal.js did not attach to the page');
+  const d = s.document, text = id => d.getElementById(id).innerHTML;
+  assert.match(d.getElementById('fxStatus').textContent, /^(\d+%)?$/, 'the first draw should be under way, with no error');
+
+  // The controls the owner asked for, under their plain names
+  for (const name of ['Size', 'Spokes', 'Bulbs', 'Twist', 'Swirl', 'Stretch X', 'Ripple', 'Detail'])
+    assert.ok(text('fxShape').includes('>' + name + '<'), `no ${name} control`);
+  for (const name of ['Gamma', 'Brightness', 'Contrast', 'Saturation']) assert.ok(text('fxAdjust').includes('>' + name + '<'), name);
+  assert.ok(text('fxAnim').includes('Zoom speed'));
+  assert.equal((text('fxKinds').match(/data-kind=/g) || []).length, 6);
+  assert.ok((text('fxPresets').match(/data-preset=/g) || []).length >= 6, 'fewer than six preset palettes');
+  assert.equal((text('fxStops').match(/data-remove=/g) || []).length, 5);
+  assert.match(text('fxMode'), /Glow/);
+  assert.equal(JSON.parse(d.getElementById('fxText').value).kind, 'mandelbrot');
+  assert.ok(/<label for="fxs-size">/.test(text('fxShape')));
+  const html = fs.readFileSync(path.join(pub, 'fractal.html'), 'utf8');
+  assert.ok((html.match(/touch-action/g) || []).length === 2, 'touch-action should be set on the two canvases only');
+  assert.doesNotMatch(html, /<table/);
+
+  // A slider drives the recipe
+  d.getElementById('fxControls').fire('input', { target: { dataset: { key: 'fold' }, value: '6' } });
+  flush();
+  assert.equal(JSON.parse(d.getElementById('fxText').value).fold, 6);
+  d.getElementById('fxControls').fire('input', { target: { dataset: { key: 'ag' }, value: '1.6' } });
+  d.getElementById('fxControls').fire('click', { target: { dataset: { kind: 'newton' }, closest() { return this; } } });
+  flush();
+  const r = JSON.parse(d.getElementById('fxText').value);
+  assert.equal(r.kind, 'newton'); assert.equal(r.adjust.gamma, 1.6); assert.equal(r.power, 3);
+
+  // Import refuses what the spec refuses and says why, and takes what is valid
+  d.getElementById('fxText').value = JSON.stringify({ ...r, kind: 'lyapunov' });
+  d.getElementById('fxImport').fire('click', {});
+  assert.match(d.getElementById('fxStatus').textContent, /Unknown kind/);
+  d.getElementById('fxText').value = JSON.stringify({ ...r, kind: 'julia', iter: 99999 });
+  d.getElementById('fxImport').fire('click', {});
+  assert.match(d.getElementById('fxStatus').textContent, /Moved into range: iter/);
+  flush();
+  assert.equal(JSON.parse(d.getElementById('fxText').value).iter, 5000);
+
+  d.getElementById('fxRandom').fire('click', {}); flush();
+  d.getElementById('fxReset').fire('click', {}); flush();
+  assert.equal(JSON.parse(d.getElementById('fxText').value).kind, 'mandelbrot');
+  const sizes = text('fxSize');
+  for (const want of ['1080×720', '1080×2400', '3840×2160', 'Custom']) assert.ok(sizes.includes(want), want);
+});
+
 test('each page loads the script it uses, and uses the script it loads', () => {
   // A page that reaches for Bases without loading bases.js is a blank page in a
   // browser and a passing test everywhere else.
-  for (const page of ['baseconv.html', 'subnet.html', 'netcalc.html', 'techcalc.html', 'typing.html', 'password-generator.html']) {
+  for (const page of ['baseconv.html', 'subnet.html', 'netcalc.html', 'techcalc.html', 'typing.html', 'password-generator.html', 'fractal.html']) {
     const html   = fs.readFileSync(path.join(pub, page), 'utf8');
     const loaded = [...html.matchAll(/<script src="\/scripts\/([\w.-]+)\.js/g)].map(m => m[1]);
     const body   = html.replace(/<script src[^>]*><\/script>/g, '');
-    for (const [file, name] of Object.entries({ bases: 'Bases', ipv4: 'IPv4', ipv6: 'IPv6', techcalc: 'TechCalc', typing: 'Typing', 'eff-wordlist': 'EffWords' })) {
+    for (const [file, name] of Object.entries({ bases: 'Bases', ipv4: 'IPv4', ipv6: 'IPv6', techcalc: 'TechCalc', typing: 'Typing', 'eff-wordlist': 'EffWords', fractal: 'Fractal' })) {
       const used = new RegExp(`\\b${name}\\.`).test(body);
       assert.equal(used, loaded.includes(file),
         `${page}: ${name} is ${used ? 'used' : 'unused'} but ${file}.js is ${loaded.includes(file) ? '' : 'not '}loaded`);

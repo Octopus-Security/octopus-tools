@@ -393,3 +393,53 @@ test('options: they survive the URL hash and the canonical text', () => {
     assert.deepEqual(F.parseRecipe(F.stringify(r, true)).recipe, r, c.name);
   }
 });
+
+// ── Progressive rendering and the worker ────────────────────────────────────
+
+test('runJob: a coarse picture first, then bands that tile the full image and match render()', () => {
+  const r = F.randomRecipe(() => 0.4), W = 50, H = 37, msgs = [], queue = [];
+  F.runJob({ id: 7, recipe: r, W, H }, m => msgs.push(m), id => id === 7, fn => queue.push(fn));
+  while (queue.length) queue.shift()();
+  assert.equal(msgs[0].stage, 'coarse'); assert.equal(msgs[0].W, 7); assert.equal(msgs[0].H, 5);
+  assert.equal(msgs[msgs.length - 1].stage, 'done');
+  const whole = F.render(r, W, H), got = new Uint8ClampedArray(W * H * 4);
+  let rows = 0;
+  for (const m of msgs.filter(m => m.stage === 'band')) { got.set(m.data, m.y0 * W * 4); rows += m.rows; }
+  assert.equal(rows, H);
+  assert.deepEqual(Array.from(got), Array.from(whole));
+});
+
+test('runJob: quick stops after the coarse pass, coarse:false skips it, and a newer job cancels', () => {
+  const r = F.defaultRecipe(), a = [], b = [], c = [], q = [];
+  F.runJob({ id: 1, recipe: r, W: 40, H: 30, quick: true, div: 4 }, m => a.push(m.stage), () => true, fn => q.push(fn));
+  assert.deepEqual(a, ['coarse', 'done']);
+  F.runJob({ id: 2, recipe: r, W: 40, H: 30, coarse: false }, m => b.push(m.stage), () => true, fn => q.push(fn));
+  while (q.length) q.shift()();
+  assert.ok(!b.includes('coarse') && b.includes('band'));
+  let current = 3;
+  F.runJob({ id: 3, recipe: { ...r, iter: 5000 }, W: 400, H: 300 }, m => c.push(m.stage), id => id === current, fn => q.push(fn));
+  current = 4;                                          // a newer job arrives before the next step
+  while (q.length) q.shift()();
+  assert.ok(!c.includes('done'));
+});
+
+test('the worker script loads fractal.js by a stamped address and renders on request', () => {
+  const vm = require('node:vm');
+  const posted = [], later = [], loaded = [];
+  const self = {
+    location: { search: '?v=aaaa1111&m=bbbb2222' },
+    importScripts: u => { loaded.push(u); vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'fractal.js'), 'utf8'), ctx); },
+    postMessage: (m) => posted.push(m), setTimeout: fn => later.push(fn),
+  };
+  const ctx = vm.createContext({ self, Uint8ClampedArray, Math, JSON, Number, Object, Array });
+  ctx.globalThis = ctx; ctx.global = ctx;
+  self.Fractal = undefined;
+  // fractal.js assigns its global on globalThis, which is the context here; the worker reads self.Fractal
+  Object.defineProperty(self, 'Fractal', { get: () => ctx.Fractal });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'scripts', 'fractal-worker.js'), 'utf8'), ctx);
+  assert.deepEqual(loaded, ['/scripts/fractal.js?v=bbbb2222']);
+  self.onmessage({ data: { id: 1, recipe: F.defaultRecipe(), W: 32, H: 20 } });
+  assert.equal(posted[0].stage, 'coarse');
+  while (later.length) later.shift()();
+  assert.equal(posted[posted.length - 1].stage, 'done');
+});

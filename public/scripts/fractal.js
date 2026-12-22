@@ -384,6 +384,38 @@
     return renderRows(recipe, W, H, 0, H, new Uint8ClampedArray(W * H * 4));
   }
 
+  // ── Progressive rendering (shared by the worker and the no-worker fallback) ─
+
+  /**
+   * Run a render job in steps so nothing blocks for long.
+   *   job: { id, recipe, W, H, coarse (default true), quick (coarse only), div (coarse divisor, default 8) }
+   * post(message, transferList): { id, stage: 'coarse', W, H, data } then { stage: 'band', y0, rows, W, H, data }
+   * pieces, then { stage: 'done' }. isCurrent(id) says whether the job is still wanted; later(fn)
+   * schedules the next step (setTimeout in a worker, so a newer message can arrive in between).
+   */
+  function runJob(job, post, isCurrent, later) {
+    const { id, recipe, W, H } = job;
+    const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (job.coarse !== false) {
+      const div = job.div || 8, cw = Math.max(1, Math.ceil(W / div)), ch = Math.max(1, Math.ceil(H / div));
+      const data = render(recipe, cw, ch);
+      post({ id, stage: 'coarse', W: cw, H: ch, data }, [data.buffer]);
+      if (job.quick) { post({ id, stage: 'done' }); return; }
+    }
+    let y = 0, rows = Math.max(1, Math.floor(30000 / W));
+    function step() {
+      if (!isCurrent(id)) return;
+      const t0 = now(), r = Math.min(rows, H - y), buf = new Uint8ClampedArray(W * r * 4);
+      renderRows(recipe, W, H, y, y + r, buf);
+      post({ id, stage: 'band', y0: y, rows: r, W, H, data: buf }, [buf.buffer]);
+      y += r;
+      if (y >= H) { post({ id, stage: 'done' }); return; }
+      rows = Math.min(H, Math.max(1, Math.round(rows * 40 / Math.max(now() - t0, 1))));   // aim for ~40 ms a band
+      later(step);
+    }
+    step();
+  }
+
   // ── Validation ────────────────────────────────────────────────────────────
 
   const fail = error => ({ ok: false, error });
@@ -619,7 +651,7 @@
   const API = {
     KINDS, COLOR_MODES, TRAP_SHAPES, CLAMPS, OPTION_DEFAULTS, DEFAULT_PALETTE, PALETTES, SPOTS,
     defaultRecipe, randomRecipe, parseColor, toHex, compilePalette, paletteAt, paletteColor,
-    pixelToComplex, pan, zoomAt, prepare, iterate, escape, adjustRgb, renderRows, render,
+    pixelToComplex, pan, zoomAt, prepare, iterate, escape, adjustRgb, renderRows, render, runJob,
     validateRecipe, parseRecipe, stringify, encodeHash, decodeHash,
   };
   if (typeof module === 'object' && module.exports) module.exports = API;
