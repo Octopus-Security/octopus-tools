@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Octopus Tools — Fractal Generator</title>
+  <link rel="stylesheet" href="/styles/main.css?v=aede35c6" />
+  <link rel="stylesheet" href="/styles/tool.css?v=f3fb6f6a" />
+  <link rel="prefetch" href="/scripts/fractal-worker.js?v=12e8e32e" />
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/brand/site.webmanifest" crossorigin="anonymous">
+  <style>
+    .fx-wrap { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; width: 100%; }
+    .fx-wrap > h1 { font-size: 1.4rem; margin: 6px 0 4px; }
+    .fx-wrap > .lead { color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; margin-bottom: 12px; }
+    .fx-layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+    .fx-stage { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0 8px; min-width: 0; }
+    .fx-view {
+      position: relative; height: clamp(200px, 38vh, 420px); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden; background: #000;
+    }
+    #fxCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    #fxCanvas.dragging { cursor: grabbing; }
+    .fx-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+    .fx-status { color: var(--text-muted); font-size: 0.85rem; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+    .fx-controls { min-width: 0; }
+    @media (min-width: 900px) {
+      .fx-layout { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); align-items: start; }
+      .fx-stage { top: 72px; }
+      .fx-view { height: clamp(360px, 70vh, 800px); }
+    }
+    details.fx-sec { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; min-width: 0; }
+    details.fx-sec > summary {
+      min-height: 44px; padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 0.95rem;
+      display: flex; align-items: center; list-style: none;
+    }
+    details.fx-sec > summary::-webkit-details-marker { display: none; }
+    details.fx-sec > summary::before { content: "\25B8"; margin-right: 8px; color: var(--text-muted); }
+    details.fx-sec[open] > summary::before { content: "\25BE"; }
+    .fx-body { padding: 4px 14px 16px; }
+    .fx-row { display: grid; grid-template-columns: minmax(70px, 96px) minmax(0, 1fr) 100px; gap: 8px; align-items: center; margin-top: 10px; }
+    .fx-row > label { font-size: 0.88rem; color: var(--text); }
+    .fx-row input[type=range] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+    .fx-row .t-input { flex: none; width: 100%; padding: 8px 4px; font-size: 16px; }
+    .fx-hint { color: var(--text-muted); font-size: 0.78rem; line-height: 1.4; margin-top: 4px; }
+    .fx-hidden { display: none !important; }
+    .fx-kinds, .fx-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .fx-presets .t-btn { padding: 0; width: 84px; overflow: hidden; display: flex; flex-direction: column; font-size: 0.75rem; }
+    .fx-presets .sw { height: 22px; width: 100%; }
+    .fx-presets .nm { padding: 4px 2px 6px; text-align: center; }
+    #fxStrip { width: 100%; height: 28px; border-radius: 6px; border: 1px solid var(--border); margin-top: 12px; image-rendering: auto; }
+    .fx-stop { display: grid; grid-template-columns: 52px minmax(0, 1fr) 70px 44px; gap: 8px; align-items: center; margin-top: 8px; }
+    .fx-stop input[type=color] { width: 52px; height: 44px; padding: 2px; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); }
+    .fx-stop input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+    .fx-stop .t-input { flex: none; width: 100%; padding: 8px; }
+    .fx-stop .t-btn { padding: 0; min-width: 44px; }
+    .fx-colorrow { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+    .fx-colorrow input[type=color] { width: 52px; height: 44px; padding: 2px; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); }
+    .fx-check { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-top: 8px; font-size: 0.9rem; }
+    .fx-check input { width: 24px; height: 24px; accent-color: var(--accent); }
+    .fx-mini { position: relative; margin-top: 10px; height: 170px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #000; }
+    #fxMini { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    #fxMark { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+    #fxText { width: 100%; min-height: 120px; }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand">🐙 Octopus Tools</a>
+      <nav>
+        <a href="/" class="nav-link">Home</a>
+        <a href="/speed-reader.html" class="nav-link">Speed Reader</a>
+        <a href="/typing.html" class="nav-link">Typing</a>
+        <a href="/hash.html" class="nav-link">Hash</a>
+        <a href="/baseconv.html" class="nav-link">Base Conv</a>
+        <a href="/subnet.html" class="nav-link">Subnet</a>
+        <a href="/netcalc.html" class="nav-link">Network</a>
+        <a href="/techcalc.html" class="nav-link">Calc</a>
+        <a href="/fractal.html" class="nav-link active">Fractals</a>
+        <a href="/password-generator.html" class="nav-link">Password</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="fx-wrap">
+    <h1>Fractal generator</h1>
+    <p class="lead">Drag to move, pinch or scroll to zoom, double-tap to zoom in. Everything is drawn in your browser; nothing is sent anywhere.</p>
+
+    <div class="fx-layout">
+      <div class="fx-stage">
+        <div class="fx-view"><canvas id="fxCanvas" aria-label="Fractal. Drag to move, pinch or scroll to zoom."></canvas></div>
+        <div class="fx-bar">
+          <button class="t-btn" id="fxReset" type="button">Reset</button>
+          <button class="t-btn" id="fxRandom" type="button">Random</button>
+          <button class="t-btn" id="fxAnimate" type="button" aria-pressed="false">Animate</button>
+          <span class="fx-status" id="fxStatus" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="fx-controls" id="fxControls">
+
+        <details class="fx-sec" open>
+          <summary>Shape</summary>
+          <div class="fx-body">
+            <div class="fx-kinds" id="fxKinds"></div>
+            <div id="fxShape"></div>
+          </div>
+        </details>
+
+        <details class="fx-sec" id="fxJuliaSec">
+          <summary>Julia and phoenix</summary>
+          <div class="fx-body">
+            <div id="fxJulia"></div>
+            <div class="fx-check fx-hidden" id="fxPickRow"><input type="checkbox" id="fxPick" /><label for="fxPick">Pick c from the Mandelbrot: tap or drag on the small picture</label></div>
+            <div class="fx-mini fx-hidden" id="fxMiniBox"><canvas id="fxMini" aria-label="Mandelbrot set. Tap to choose c."></canvas><div id="fxMark"></div></div>
+          </div>
+        </details>
+
+        <details class="fx-sec">
+          <summary>Colour</summary>
+          <div class="fx-body">
+            <div class="row" style="margin-top:6px">
+              <label class="field-label" for="fxMode">Colouring</label>
+              <select class="t-select" id="fxMode"></select>
+            </div>
+            <div id="fxColour"></div>
+            <div class="fx-presets" id="fxPresets"></div>
+            <canvas id="fxStrip" width="256" height="1" aria-label="The palette"></canvas>
+            <div id="fxStops"></div>
+            <div class="row" style="margin-top:12px"><button class="t-btn" id="fxAddStop" type="button">Add a colour</button></div>
+            <div class="fx-colorrow"><input type="color" id="fxInside" aria-label="Inside colour" /><label for="fxInside">Inside colour (the part that never escapes)</label></div>
+          </div>
+        </details>
+
+        <details class="fx-sec">
+          <summary>3D</summary>
+          <div class="fx-body">
+            <div class="fx-check"><input type="checkbox" id="fxLightOn" /><label for="fxLightOn">Light the surface</label></div>
+            <div id="fxLight"></div>
+            <p class="fx-hint">Shading from the slope of the picture. It does not apply to Newton.</p>
+          </div>
+        </details>
+
+        <details class="fx-sec">
+          <summary>Adjust</summary>
+          <div class="fx-body">
+            <div id="fxAdjust"></div>
+            <div class="fx-check"><input type="checkbox" id="fxInvert" /><label for="fxInvert">Invert the colours</label></div>
+            <div class="row" style="margin-top:10px"><button class="t-btn" id="fxAdjustReset" type="button">Reset adjustments</button></div>
+          </div>
+        </details>
+
+        <details class="fx-sec">
+          <summary>Animate</summary>
+          <div class="fx-body">
+            <div id="fxAnim"></div>
+            <p class="fx-hint" id="fxAnimNote">Press Animate above to play. Colour cycling works on every kind; the c walk needs Julia or phoenix.</p>
+          </div>
+        </details>
+
+        <details class="fx-sec">
+          <summary>Save and share</summary>
+          <div class="fx-body">
+            <div class="row" style="margin-top:6px">
+              <label class="field-label" for="fxSize">Picture size</label>
+              <select class="t-select" id="fxSize"></select>
+            </div>
+            <div class="row fx-hidden" id="fxCustom">
+              <input class="t-input short" id="fxW" type="number" inputmode="numeric" min="16" max="8192" value="1920" aria-label="Width in pixels" />
+              <span class="field-label">×</span>
+              <input class="t-input short" id="fxH" type="number" inputmode="numeric" min="16" max="8192" value="1080" aria-label="Height in pixels" />
+            </div>
+            <div class="row"><button class="t-btn primary" id="fxPng" type="button">Download PNG</button></div>
+            <div class="row"><button class="t-btn" id="fxCopyLink" type="button">Copy link</button>
+              <button class="t-btn" id="fxCopy" type="button">Copy recipe</button></div>
+            <p class="fx-hint">The recipe is the whole picture as text. The Octopus keyboard reads the same recipe. Paste one below and press Use it; numbers outside their range are moved to the nearest allowed value.</p>
+            <textarea class="t-area" id="fxText" spellcheck="false" aria-label="Recipe JSON"></textarea>
+            <div class="row"><button class="t-btn" id="fxImport" type="button">Use it</button>
+              <button class="t-btn" id="fxPaste" type="button">Paste from clipboard</button></div>
+          </div>
+        </details>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <a href="/">Octopus Tools</a>
+  </footer>
+
+  <script src="/scripts/fractal.js?v=f0250069"></script>
+  <script>
+  (function () {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const F = Fractal;
+    const clone = o => JSON.parse(JSON.stringify(o));
+
+    // ── State ──────────────────────────────────────────────────────────────
+    let recipe = F.defaultRecipe();
+    const base = () => recipe;                       // the recipe being edited (animation works on a copy)
+    let animating = false, animStart = 0;
+    const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const status = msg => { $('fxStatus').textContent = msg || ''; };
+
+    // ── Rendering: a worker when there is one, the page's own thread when not ──────
+    const stampOf = name => {
+      const el = document.querySelector(`[href*="${name}"], [src*="${name}"]`);
+      const m = el && /[?&]v=([0-9a-f]+)/.exec(el.getAttribute ? el.getAttribute('href') || el.getAttribute('src') || '' : '');
+      return m ? m[1] : '';
+    };
+    function makeRenderer(onMessage) {
+      let id = 0, worker = null, wanted = 0;
+      if (typeof Worker === 'function') {
+        try {
+          const v = stampOf('fractal-worker.js'), m = stampOf('fractal.js');
+          worker = new Worker('/scripts/fractal-worker.js?v=' + v + '&m=' + m);
+          worker.onmessage = e => onMessage(e.data);
+          worker.onerror = () => { worker = null; };
+        } catch (e) { worker = null; }
+      }
+      return {
+        start(job) {
+          job.id = ++id; wanted = id;
+          if (worker) worker.postMessage(job);
+          else F.runJob(job, (msg) => onMessage(msg), i => i === wanted, fn => setTimeout(fn, 0));
+          return job.id;
+        },
+        current() { return wanted; },
+        cancel() { wanted = ++id; if (worker) worker.postMessage({ type: 'cancel', id: wanted }); },
+        stop() { if (worker) worker.terminate(); worker = null; wanted = ++id; },
+      };
+    }
+
+    const canvas = $('fxCanvas'), ctx = canvas.getContext('2d');
+    let W = 0, H = 0, inFlight = false, quickTimer = 0, fullTimer = 0, hashTimer = 0;
+
+    function sizeCanvas() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      let w = Math.max(64, Math.round((canvas.clientWidth || 640) * dpr)), h = Math.max(64, Math.round((canvas.clientHeight || 360) * dpr));
+      const k = Math.min(1, Math.sqrt(1.6e6 / (w * h)));
+      w = Math.round(w * k); h = Math.round(h * k);
+      if (w !== W || h !== H) { W = w; H = h; canvas.width = W; canvas.height = H; return true; }
+      return false;
+    }
+
+    const main = makeRenderer(msg => {
+      if (msg.id !== main.current()) return;
+      if (msg.stage === 'done') { inFlight = false; if (!animating) status(''); return; }
+      const img = new ImageData(msg.data, msg.W, msg.stage === 'band' ? msg.rows : msg.H);
+      if (msg.stage === 'band') {
+        ctx.putImageData(img, 0, msg.y0);
+        status(Math.min(100, Math.round((msg.y0 + msg.rows) / H * 100)) + '%');
+      } else {
+        const tmp = document.createElement('canvas'); tmp.width = msg.W; tmp.height = msg.H;
+        tmp.getContext('2d').putImageData(img, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(tmp, 0, 0, W, H);
+        if (animating) inFlight = false;
+      }
+    });
+
+    /** Draw now (full = progressive to full size; otherwise a quick coarse picture). */
+    function draw(full, r, div) {
+      sizeCanvas();
+      inFlight = true;
+      main.start({ recipe: r || recipe, W, H, quick: !full, div: div || 8 });
+    }
+    /** After a change: a quick picture at once, the full one when things go quiet. */
+    function changed() {
+      syncUi(); touchHash();
+      if (animating) return;
+      if (!quickTimer) quickTimer = requestAnimationFrame(() => { quickTimer = 0; draw(false); });
+      clearTimeout(fullTimer); fullTimer = setTimeout(() => draw(true), 220);
+    }
+    function touchHash() {
+      clearTimeout(hashTimer);
+      hashTimer = setTimeout(() => {
+        const h = F.encodeHash(recipe);
+        try { history.replaceState(null, '', h); } catch (e) { /* a sandbox without history */ }
+        if (document.activeElement !== $('fxText')) $('fxText').value = F.stringify(recipe, true);
+      }, 300);
+    }
+
+    // ── Controls ───────────────────────────────────────────────────────────
+    const KIND_NAMES = { mandelbrot: 'Mandelbrot', julia: 'Julia', burningship: 'Burning ship', tricorn: 'Tricorn', phoenix: 'Phoenix', newton: 'Newton' };
+    const MODE_NAMES = { smooth: 'Smooth', bands: 'Bands', distance: 'Glow', trap: 'Orbit trap' };
+    const isJ = r => r.kind === 'julia' || r.kind === 'phoenix';
+    const grp = (r, k, d) => Object.assign({}, F.OPTION_DEFAULTS[k], r[k]);
+    const setGrp = (r, k, f, v) => { r[k] = grp(r, k); r[k][f] = v; };
+    const log2s = v => Math.log2(v);
+
+    // One row per slider: [group, key, label, min, max, step, numMin, numMax, get, set, show?, hint?]
+    const SLIDERS = [
+      ['shape', 'size', 'Size', -1.8, 13, 0.01, -1.8, 13, r => -Math.log10(r.scale), (r, v) => { r.scale = Math.pow(10, -v); }, null, 'Zoom: higher is closer.'],
+      ['shape', 'fold', 'Spokes', 0, 12, 1, 0, 12, r => r.fold || 0, (r, v) => { r.fold = v; }, null, '0 is off; more mirrors the picture into spokes.'],
+      ['shape', 'power', 'Bulbs', 1.5, 8, 0.1, 1.5, 8, r => r.power, (r, v) => { r.power = r.kind === 'newton' ? Math.round(v) : v; }, null, 'How many lobes the shape grows. Newton: whole numbers 3 to 8.'],
+      ['shape', 'rotate', 'Twist', -180, 180, 1, -360, 360, r => r.rotate, (r, v) => { r.rotate = v; }, null, 'Turn the picture.'],
+      ['shape', 'swirl', 'Swirl', -10, 10, 0.1, -10, 10, r => r.swirl || 0, (r, v) => { r.swirl = v; }, null, 'Wind the picture up around the middle.'],
+      ['shape', 'stx', 'Stretch X', -2, 2, 0.05, 0.25, 4, r => log2s((r.stretch || [1, 1])[0]), (r, v) => { r.stretch = [Math.pow(2, v), (r.stretch || [1, 1])[1]]; }, null, 'Wider or narrower. 1 is no change.'],
+      ['shape', 'sty', 'Stretch Y', -2, 2, 0.05, 0.25, 4, r => log2s((r.stretch || [1, 1])[1]), (r, v) => { r.stretch = [(r.stretch || [1, 1])[0], Math.pow(2, v)]; }, null],
+      ['shape', 'wa', 'Ripple', -1, 1, 0.01, -1, 1, r => grp(r, 'warp').amount, (r, v) => setGrp(r, 'warp', 'amount', v), null, 'Waves through the picture.'],
+      ['shape', 'wf', 'Ripple rate', 0.5, 20, 0.1, 0.5, 20, r => grp(r, 'warp').freq, (r, v) => setGrp(r, 'warp', 'freq', v), r => grp(r, 'warp').amount !== 0],
+      ['shape', 'iter', 'Detail', 10, 1500, 10, 10, 5000, r => r.iter, (r, v) => { r.iter = Math.round(v); }, null, 'More steps show finer edges and take longer.'],
+      ['shape', 'bail', 'Bailout', 2, 1000, 1, 2, 1000000, r => r.bailout === undefined ? 256 : r.bailout, (r, v) => { r.bailout = v; }, null, 'How far a point may wander before it counts as escaped.'],
+      ['julia', 'cre', 'c, real', -2, 2, 0.001, -10, 10, r => r.c[0], (r, v) => { r.c = [v, r.c[1]]; }, isJ],
+      ['julia', 'cim', 'c, imaginary', -2, 2, 0.001, -10, 10, r => r.c[1], (r, v) => { r.c = [r.c[0], v]; }, r => r.kind === 'julia'],
+      ['julia', 'ph', 'Phoenix p', -1, 1, 0.01, -1, 1, r => r.p === undefined ? -0.5 : r.p, (r, v) => { r.p = v; }, r => r.kind === 'phoenix'],
+      ['colour', 'cycles', 'Cycles', 0.1, 20, 0.1, 0.1, 100, r => r.palette.cycles, (r, v) => { r.palette.cycles = v; }, null, 'How many times the colours repeat.'],
+      ['colour', 'offset', 'Offset', 0, 1, 0.01, -10, 10, r => r.palette.offset, (r, v) => { r.palette.offset = v; }, null, 'Slide the colours along.'],
+      ['colour', 'trx', 'Trap x', -2, 2, 0.01, -100, 100, r => grp(r, 'trap').at[0], (r, v) => setGrp(r, 'trap', 'at', [v, grp(r, 'trap').at[1]]), r => r.color === 'trap'],
+      ['colour', 'try', 'Trap y', -2, 2, 0.01, -100, 100, r => grp(r, 'trap').at[1], (r, v) => setGrp(r, 'trap', 'at', [grp(r, 'trap').at[0], v]), r => r.color === 'trap'],
+      ['colour', 'trr', 'Trap size', 0.01, 3, 0.01, 0.001, 100, r => grp(r, 'trap').r, (r, v) => setGrp(r, 'trap', 'r', v), r => r.color === 'trap'],
+      ['light', 'la', 'Light angle', -180, 180, 1, -360, 360, r => grp(r, 'light').angle, (r, v) => setGrp(r, 'light', 'angle', v)],
+      ['light', 'lh', 'Light height', 1, 10, 0.1, 1, 10, r => grp(r, 'light').height, (r, v) => setGrp(r, 'light', 'height', v), null, 'Higher is flatter and softer.'],
+      ['light', 'ls', 'Strength', 0, 1, 0.01, 0, 1, r => grp(r, 'light').strength, (r, v) => setGrp(r, 'light', 'strength', v)],
+      ['adjust', 'ag', 'Gamma', 0.2, 3, 0.01, 0.2, 5, r => grp(r, 'adjust').gamma, (r, v) => setGrp(r, 'adjust', 'gamma', v)],
+      ['adjust', 'ab', 'Brightness', -1, 1, 0.01, -1, 1, r => grp(r, 'adjust').brightness, (r, v) => setGrp(r, 'adjust', 'brightness', v)],
+      ['adjust', 'ac', 'Contrast', 0, 3, 0.01, 0, 3, r => grp(r, 'adjust').contrast, (r, v) => setGrp(r, 'adjust', 'contrast', v)],
+      ['adjust', 'as', 'Saturation', 0, 3, 0.01, 0, 3, r => grp(r, 'adjust').saturation, (r, v) => setGrp(r, 'adjust', 'saturation', v)],
+      ['anim', 'aos', 'Colour speed', -1, 1, 0.01, -1, 1, r => grp(r, 'anim').offsetSpeed, (r, v) => setGrp(r, 'anim', 'offsetSpeed', v), null, 'Colour cycles per second.'],
+      ['anim', 'aco', 'c walk', 0, 1, 0.01, 0, 1, r => grp(r, 'anim').cOrbit, (r, v) => setGrp(r, 'anim', 'cOrbit', v), isJ, 'Julia and phoenix only: c travels a circle this wide, one lap every 20 seconds.'],
+      ['anim', 'azs', 'Zoom speed', -1, 1, 0.01, -1, 1, r => grp(r, 'anim').zoomSpeed, (r, v) => setGrp(r, 'anim', 'zoomSpeed', v), null, 'Halvings of the view per second (negative zooms out). Repeats every 20 seconds.'],
+    ];
+    const HOST = { shape: 'fxShape', julia: 'fxJulia', colour: 'fxColour', light: 'fxLight', adjust: 'fxAdjust', anim: 'fxAnim' };
+
+    function buildSliders() {
+      const html = {};
+      for (const [g, key, label, min, max, step, nmin, nmax, , , , hint] of SLIDERS) {
+        html[g] = (html[g] || '') +
+          `<div class="fx-row" data-row="${key}"><label for="fxs-${key}">${label}</label>` +
+          `<input type="range" id="fxs-${key}" data-key="${key}" min="${min}" max="${max}" step="${step}" value="${min}" />` +
+          `<input class="t-input" type="number" id="fxn-${key}" data-key="${key}" data-num="1" inputmode="decimal" min="${nmin}" max="${nmax}" step="${step}" value="${min}" aria-label="${label}, number" /></div>` +
+          (hint ? `<p class="fx-hint" data-hint="${key}">${hint}</p>` : '');
+      }
+      for (const g in HOST) $(HOST[g]).innerHTML = html[g] || '';
+    }
+    const byKey = Object.fromEntries(SLIDERS.map(s => [s[1], s]));
+
+    function buildStatic() {
+      $('fxKinds').innerHTML = F.KINDS.map(k => `<button class="t-btn" type="button" data-kind="${k}">${KIND_NAMES[k]}</button>`).join('');
+      $('fxMode').innerHTML = F.COLOR_MODES.map(m => `<option value="${m}">${MODE_NAMES[m]}</option>`).join('');
+      $('fxColour').innerHTML = `<div class="row fx-trapshape" id="fxTrapRow" style="margin-top:10px"><label class="field-label" for="fxTrapShape">Trap shape</label>` +
+        `<select class="t-select" id="fxTrapShape">${F.TRAP_SHAPES.map(s => `<option value="${s}">${s}</option>`).join('')}</select></div>` + $('fxColour').innerHTML;
+      $('fxPresets').innerHTML = F.PALETTES.map((p, i) => {
+        const st = p.palette.stops;
+        const css = 'linear-gradient(90deg,' + st.map(s => `${s[1]} ${Math.round(s[0] * 100)}%`).join(',') + ',' + st[0][1] + ' 100%)';
+        return `<button class="t-btn" type="button" data-preset="${i}"><span class="sw" style="background:${css}"></span><span class="nm">${p.name}</span></button>`;
+      }).join('');
+      $('fxSize').innerHTML = SIZES.map((s, i) => `<option value="${i}">${s.label}</option>`).join('');
+    }
+    const SIZES = [
+      { label: 'Phone keyboard background, 1080×720', w: 1080, h: 720 },
+      { label: 'Phone wallpaper, 1080×2400', w: 1080, h: 2400 },
+      { label: 'Desktop 4K, 3840×2160', w: 3840, h: 2160 },
+      { label: 'Custom size', w: 0, h: 0 },
+    ];
+
+    /** Show the recipe in every control (never the one being typed in). */
+    function syncUi() {
+      const r = recipe, active = document.activeElement;
+      for (const s of SLIDERS) {
+        const [, key, , min, max, step, nmin, nmax, get, , show] = s;
+        const row = document.querySelector(`[data-row="${key}"]`);
+        const vis = !show || show(r);
+        if (row) row.classList.toggle('fx-hidden', !vis);
+        const hint = document.querySelector(`[data-hint="${key}"]`); if (hint) hint.classList.toggle('fx-hidden', !vis);
+        const v = Math.round(get(r) * 1000) / 1000;
+        for (const id of ['fxs-' + key, 'fxn-' + key]) {
+          const el = $(id); if (!el || el === active) continue;
+          if (key === 'power') {
+            const nw = r.kind === 'newton';
+            el.min = nw ? 3 : 1.5; el.max = 8; el.step = nw ? 1 : 0.1;
+          }
+          el.value = v;
+        }
+      }
+      for (const b of document.querySelectorAll('[data-kind]')) b.classList.toggle('on', b.dataset.kind === r.kind);
+      $('fxMode').value = r.color || 'smooth';
+      $('fxTrapRow').classList.toggle('fx-hidden', r.color !== 'trap');
+      $('fxTrapShape').value = grp(r, 'trap').shape;
+      $('fxInside').value = r.inside;
+      $('fxLightOn').checked = !!grp(r, 'light').on;
+      $('fxInvert').checked = !!grp(r, 'adjust').invert;
+      $('fxPickRow').classList.toggle('fx-hidden', !isJ(r));
+      $('fxMiniBox').classList.toggle('fx-hidden', !(isJ(r) && $('fxPick').checked));
+      renderStops(); drawStrip(); placeMark();
+      $('fxAnimate').classList.toggle('on', animating);
+      $('fxAnimate').setAttribute('aria-pressed', animating ? 'true' : 'false');
+    }
+
+    // ── Palette editor ─────────────────────────────────────────────────────
+    function renderStops() {
+      const st = recipe.palette.stops;
+      const sig = JSON.stringify(st.map(s => s.length));
+      const host = $('fxStops');
+      if (host.dataset.n !== String(st.length)) {
+        host.dataset.n = String(st.length);
+        host.innerHTML = st.map((s, i) =>
+          `<div class="fx-stop"><input type="color" data-stop="${i}" data-f="color" aria-label="Colour ${i + 1}" />` +
+          `<input type="range" data-stop="${i}" data-f="pos" min="0" max="1" step="0.01" aria-label="Position of colour ${i + 1}" />` +
+          `<input class="t-input" type="number" data-stop="${i}" data-f="posn" min="0" max="1" step="0.01" aria-label="Position number ${i + 1}" />` +
+          `<button class="t-btn" type="button" data-remove="${i}" aria-label="Remove colour ${i + 1}">×</button></div>`).join('');
+      }
+      const a = document.activeElement;
+      host.querySelectorAll('[data-stop]').forEach(el => {
+        const s = st[+el.dataset.stop]; if (!s || el === a) return;
+        el.value = el.dataset.f === 'color' ? s[1] : s[0];
+      });
+      host.querySelectorAll('[data-remove]').forEach(b => { b.disabled = st.length <= 2; });
+      void sig;
+    }
+    function drawStrip() {
+      const c = $('fxStrip'), x = c.getContext('2d');
+      if (!x) return;
+      const img = x.createImageData(256, 1), stops = F.compilePalette(recipe.palette), rgb = [0, 0, 0];
+      for (let i = 0; i < 256; i++) { F.paletteAt(stops, i / 256, rgb); img.data[i * 4] = rgb[0]; img.data[i * 4 + 1] = rgb[1]; img.data[i * 4 + 2] = rgb[2]; img.data[i * 4 + 3] = 255; }
+      x.putImageData(img, 0, 0);
+    }
+    function addStop() {
+      const st = recipe.palette.stops;
+      if (st.length >= F.CLAMPS.stops[1]) { status('That is the most colours a palette can hold.'); return; }
+      const sorted = F.compilePalette(recipe.palette);
+      let best = 0, at = 0.5;
+      for (let i = 0; i < sorted.length; i++) {
+        const a = sorted[i].p, b = i + 1 < sorted.length ? sorted[i + 1].p : sorted[0].p + 1;
+        if (b - a > best) { best = b - a; at = (a + b) / 2 % 1; }
+      }
+      const c = F.paletteColor(recipe.palette, at);
+      st.push([Math.round(at * 100) / 100, F.toHex(c)]);
+      changed();
+    }
+
+    buildSliders(); buildStatic();
+
+    // ── Events (delegated: the controls are built from the tables above) ────
+    function onInput(e) {
+      const el = e.target;
+      if (el.dataset && el.dataset.key) {
+        const s = byKey[el.dataset.key]; if (!s) return;
+        let v = parseFloat(el.value);
+        if (!Number.isFinite(v)) return;
+        const nmin = s[6], nmax = s[7];
+        v = Math.min(nmax, Math.max(nmin, v));
+        s[9](recipe, v);
+        const ok = F.validateRecipe(recipe);          // keeps every field inside its clamp
+        if (ok.ok) { const keepAnim = recipe; recipe = ok.recipe; void keepAnim; }
+        changed();
+      } else if (el.dataset && el.dataset.stop !== undefined) {
+        const s = recipe.palette.stops[+el.dataset.stop]; if (!s) return;
+        if (el.dataset.f === 'color') s[1] = el.value;
+        else { const v = parseFloat(el.value); if (!Number.isFinite(v)) return; s[0] = Math.min(1, Math.max(0, v)); }
+        changed();
+      }
+    }
+    function onClick(e) {
+      const el = e.target.closest ? e.target.closest('button') : e.target;
+      if (!el || !el.dataset) return;
+      if (el.dataset.kind) setKind(el.dataset.kind);
+      else if (el.dataset.preset !== undefined) { const p = F.PALETTES[+el.dataset.preset]; recipe.palette = clone(p.palette); changed(); }
+      else if (el.dataset.remove !== undefined) { if (recipe.palette.stops.length > 2) { recipe.palette.stops.splice(+el.dataset.remove, 1); changed(); } }
+    }
+    function setKind(k) {
+      recipe.kind = k;
+      if (k === 'newton') { recipe.power = Math.min(8, Math.max(3, Math.round(recipe.power))); }
+      if (k === 'phoenix' && !recipe.p) recipe.p = -0.5;
+      if (k === 'phoenix') { recipe.c = [0.5667, 0]; recipe.p = -0.5; recipe.center = [0, 0]; recipe.scale = 3; }
+      else if (k === 'julia') { recipe.center = [0, 0]; recipe.scale = 3; }
+      else if (k === 'newton') { recipe.center = [0, 0]; recipe.scale = 3; }
+      else if (k === 'mandelbrot') { recipe.center = [-0.5, 0]; recipe.scale = 2.6; }
+      else if (k === 'burningship') { recipe.center = [-0.5, -0.5]; recipe.scale = 3.4; }
+      else if (k === 'tricorn') { recipe.center = [-0.3, 0]; recipe.scale = 3.2; }
+      changed();
+    }
+    $('fxControls').addEventListener('input', onInput);
+    $('fxControls').addEventListener('change', onInput);
+    $('fxControls').addEventListener('click', onClick);
+    $('fxMode').addEventListener('change', () => { recipe.color = $('fxMode').value; changed(); });
+    $('fxTrapShape').addEventListener('change', () => { setGrp(recipe, 'trap', 'shape', $('fxTrapShape').value); changed(); });
+    $('fxInside').addEventListener('input', () => { recipe.inside = $('fxInside').value; changed(); });
+    $('fxLightOn').addEventListener('change', () => { setGrp(recipe, 'light', 'on', $('fxLightOn').checked); changed(); });
+    $('fxInvert').addEventListener('change', () => { setGrp(recipe, 'adjust', 'invert', $('fxInvert').checked); changed(); });
+    $('fxAdjustReset').addEventListener('click', () => { delete recipe.adjust; changed(); });
+    $('fxAddStop').addEventListener('click', addStop);
+    $('fxReset').addEventListener('click', () => { stopAnim(); recipe = F.defaultRecipe(); changed(); });
+    $('fxRandom').addEventListener('click', () => { stopAnim(); recipe = F.randomRecipe(); changed(); });
+
+    // ── Pan, zoom, pinch, double-tap ───────────────────────────────────────
+    const ptrs = new Map();
+    let lastTap = null, moved = 0, downAt = 0;
+    const toCanvas = (cx, cy) => {
+      const b = canvas.getBoundingClientRect();
+      return [(cx - b.left) * (W / (b.width || W)), (cy - b.top) * (H / (b.height || H))];
+    };
+    const k = () => W / (canvas.getBoundingClientRect().width || W);
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) { moved = 0; downAt = Date.now(); }
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', e => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size === 1) {
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        moved += Math.abs(dx) + Math.abs(dy);
+        recipe = F.pan(recipe, W, H, dx * k(), dy * k());
+      } else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()], other = a === p ? b : a;
+        const before = Math.hypot(a.x - b.x, a.y - b.y);
+        const na = a === p ? { x: e.clientX, y: e.clientY } : a, nb = b === p ? { x: e.clientX, y: e.clientY } : b;
+        const after = Math.hypot(na.x - nb.x, na.y - nb.y);
+        const mx = (na.x + nb.x) / 2, my = (na.y + nb.y) / 2, pmx = (a.x + b.x) / 2, pmy = (a.y + b.y) / 2;
+        moved += 100;
+        recipe = F.pan(recipe, W, H, (mx - pmx) * k(), (my - pmy) * k());
+        if (before > 0 && after > 0) { const [cx, cy] = toCanvas(mx, my); recipe = F.zoomAt(recipe, W, H, cx, cy, before / after); }
+        void other;
+      }
+      p.x = e.clientX; p.y = e.clientY;
+      changed();
+    });
+    const up = e => {
+      if (!ptrs.has(e.pointerId)) return;
+      const wasOne = ptrs.size === 1;
+      ptrs.delete(e.pointerId);
+      if (!ptrs.size) canvas.classList.remove('dragging');
+      if (wasOne && moved < 8 && Date.now() - downAt < 350) {
+        const now = Date.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+          const [cx, cy] = toCanvas(e.clientX, e.clientY);
+          recipe = F.zoomAt(recipe, W, H, cx, cy, 0.5); lastTap = null; changed();
+        } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+      }
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const [cx, cy] = toCanvas(e.clientX, e.clientY);
+      recipe = F.zoomAt(recipe, W, H, cx, cy, Math.exp(Math.max(-200, Math.min(200, e.deltaY)) * 0.0015));
+      changed();
+    }, { passive: false });
+
+    // ── Pick c from the Mandelbrot ─────────────────────────────────────────
+    const mini = $('fxMini');
+    let MW = 0, MH = 0;
+    const miniRecipe = () => {
+      const r = F.defaultRecipe(); r.palette = clone(recipe.palette); r.inside = recipe.inside; r.iter = 80;
+      if (recipe.kind === 'phoenix') { r.kind = 'mandelbrot'; }
+      return r;
+    };
+    const miniR = makeRenderer(msg => {
+      if (msg.stage === 'done') return;
+      const x = mini.getContext('2d'), img = new ImageData(msg.data, msg.W, msg.stage === 'band' ? msg.rows : msg.H);
+      if (msg.stage === 'band') x.putImageData(img, 0, msg.y0);
+      else { const t = document.createElement('canvas'); t.width = msg.W; t.height = msg.H; t.getContext('2d').putImageData(img, 0, 0); x.drawImage(t, 0, 0, MW, MH); }
+    });
+    let miniSig = '';
+    function drawMini() {
+      if (!isJ(recipe) || !$('fxPick').checked) return;
+      MW = Math.max(64, Math.round(mini.clientWidth || 320)); MH = Math.max(64, Math.round(mini.clientHeight || 170));
+      const sig = MW + 'x' + MH + JSON.stringify(recipe.palette) + recipe.inside;
+      if (sig === miniSig) return;
+      miniSig = sig; mini.width = MW; mini.height = MH;
+      miniR.start({ recipe: miniRecipe(), W: MW, H: MH });
+    }
+    function placeMark() {
+      drawMini();
+      if (!MW) return;
+      const r = miniRecipe(), s = r.scale / MH;
+      const px = (recipe.c[0] - r.center[0]) / s + MW / 2, py = MH / 2 - (recipe.c[1] - r.center[1]) / s;
+      $('fxMark').style.left = (px / MW * 100) + '%'; $('fxMark').style.top = (py / MH * 100) + '%';
+    }
+    function pickAt(e) {
+      const b = mini.getBoundingClientRect();
+      const x = (e.clientX - b.left) / (b.width || 1) * MW, y = (e.clientY - b.top) / (b.height || 1) * MH;
+      const c = F.pixelToComplex(miniRecipe(), MW, MH, x, y);
+      recipe.c = [Math.round(c[0] * 1e4) / 1e4, Math.round(c[1] * 1e4) / 1e4];
+      changed();
+    }
+    let picking = false;
+    mini.addEventListener('pointerdown', e => { picking = true; mini.setPointerCapture && mini.setPointerCapture(e.pointerId); pickAt(e); });
+    mini.addEventListener('pointermove', e => { if (picking) pickAt(e); });
+    mini.addEventListener('pointerup', () => { picking = false; });
+    mini.addEventListener('pointercancel', () => { picking = false; });
+    $('fxPick').addEventListener('change', syncUi);
+
+    // ── Animate ────────────────────────────────────────────────────────────
+    const LOOP = 20;
+    function frameRecipe(t) {
+      const r = clone(recipe), a = grp(recipe, 'anim'), u = t % LOOP;
+      r.palette.offset += a.offsetSpeed * t;
+      if (isJ(r) && a.cOrbit) { r.c = [r.c[0] + a.cOrbit * Math.cos(2 * Math.PI * u / LOOP), r.c[1] + a.cOrbit * Math.sin(2 * Math.PI * u / LOOP)]; }
+      if (a.zoomSpeed) r.scale = Math.min(F.CLAMPS.scale[1], Math.max(F.CLAMPS.scale[0], r.scale * Math.pow(2, -a.zoomSpeed * u)));
+      return r;
+    }
+    function tick(now) {
+      if (!animating) return;
+      if (!inFlight) draw(false, frameRecipe((now - animStart) / 1000), 3);
+      requestAnimationFrame(tick);
+    }
+    function startAnim() {
+      if (reduceMotion) return;
+      animating = true; animStart = performance.now(); status('Animating');
+      syncUi(); requestAnimationFrame(tick);
+    }
+    function stopAnim() {
+      if (!animating) return;
+      animating = false; status(''); syncUi(); draw(true);
+    }
+    if (reduceMotion) {
+      $('fxAnimate').disabled = true;
+      $('fxAnimNote').textContent = 'Animation is off because your device asks for reduced motion.';
+    }
+    $('fxAnimate').addEventListener('click', () => { animating ? stopAnim() : startAnim(); });
+
+    // ── Save and share ─────────────────────────────────────────────────────
+    $('fxSize').addEventListener('change', () => { $('fxCustom').classList.toggle('fx-hidden', SIZES[+$('fxSize').value].w !== 0); });
+    let exportJob = null;
+    function exportSize() {
+      const s = SIZES[+$('fxSize').value];
+      let w = s.w, h = s.h;
+      if (!w) { w = parseInt($('fxW').value, 10); h = parseInt($('fxH').value, 10); }
+      if (!(w >= 16 && h >= 16)) return null;
+      return [Math.min(8192, w), Math.min(8192, h)];
+    }
+    function downloadPng() {
+      if (exportJob) { exportJob.stop(); exportJob = null; $('fxPng').textContent = 'Download PNG'; status('Cancelled.'); return; }
+      const sz = exportSize();
+      if (!sz) { status('Enter a width and height of at least 16.'); return; }
+      const [w, h] = sz;
+      if (w * h > 40e6) { status('That is too many pixels; try a smaller size.'); return; }
+      const out = document.createElement('canvas'); out.width = w; out.height = h;
+      const x = out.getContext('2d'), rec = clone(recipe);
+      let jid = 0;
+      $('fxPng').textContent = 'Cancel';
+      exportJob = makeRenderer(msg => {
+        if (msg.stage === 'band') { x.putImageData(new ImageData(msg.data, msg.W, msg.rows), 0, msg.y0); status('Rendering ' + Math.round((msg.y0 + msg.rows) / h * 100) + '%'); }
+        else if (msg.stage === 'done') {
+          const job = exportJob; exportJob = null; $('fxPng').textContent = 'Download PNG';
+          out.toBlob(blob => {
+            if (!blob) { status('The browser could not make the PNG.'); if (job) job.stop(); return; }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+            a.download = `fractal-${rec.kind}-${w}x${h}.png`;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            status(`Saved ${w}×${h}.`); if (job) job.stop();
+          }, 'image/png');
+        }
+      });
+      jid = exportJob.start({ recipe: rec, W: w, H: h, coarse: false });
+      void jid;
+    }
+    $('fxPng').addEventListener('click', downloadPng);
+
+    function copyText(text, what) {
+      const done = () => status(what + ' copied.');
+      const fallback = () => { const t = $('fxText'); t.value = text; t.focus(); t.select && t.select(); try { document.execCommand('copy') ? done() : status('Select the text and copy it.'); } catch (e) { status('Select the text and copy it.'); } };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    }
+    function load(text, fromHash) {
+      const v = fromHash ? F.decodeHash(text) : F.parseRecipe(text);
+      if (!v.ok) { status(v.error); return false; }
+      stopAnim(); recipe = v.recipe;
+      status(v.clamped.length ? 'Loaded. Moved into range: ' + v.clamped.join(', ') + '.' : 'Loaded.');
+      changed(); $('fxText').value = F.stringify(recipe, true);
+      return true;
+    }
+    $('fxCopy').addEventListener('click', () => copyText(F.stringify(recipe, true), 'Recipe'));
+    $('fxCopyLink').addEventListener('click', () => copyText(location.href.split('#')[0] + F.encodeHash(recipe), 'Link'));
+    $('fxImport').addEventListener('click', () => load($('fxText').value, false));
+    $('fxPaste').addEventListener('click', () => {
+      if (!(navigator.clipboard && navigator.clipboard.readText)) { status('Paste into the box, then press Use it.'); return; }
+      navigator.clipboard.readText().then(t => { $('fxText').value = t; load(t, false); }, () => status('The browser would not let me read the clipboard. Paste into the box, then press Use it.'));
+    });
+    window.addEventListener('hashchange', () => { if (location.hash !== F.encodeHash(recipe)) load(location.hash, true); });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!animating && sizeCanvas()) { draw(true); } }).observe(canvas);
+    else window.addEventListener('resize', () => { if (!animating && sizeCanvas()) draw(true); });
+
+    // ── Start ──────────────────────────────────────────────────────────────
+    if (location.hash && /^#r=/.test(location.hash)) { const v = F.decodeHash(location.hash); if (v.ok) recipe = v.recipe; else status(v.error); }
+    $('fxText').value = F.stringify(recipe, true);
+    syncUi();
+    draw(true);
+  })();
+  </script>
+</body>
+</html>

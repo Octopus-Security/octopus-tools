@@ -1,7 +1,7 @@
 # octopus-tools
 
 Static browser utilities — speed reader, typing trainer, hash generator, base converter, subnet
-calculator, network planner (VLSM, supernetting, IPv6), tech calculators and password generator.
+calculator, network planner (VLSM, supernetting, IPv6), tech calculators, fractal generator and password generator.
 
 Plain HTML and JS in `public/`, served by nginx. No backend, no accounts, no
 build step, and no data leaves the browser.
@@ -20,16 +20,29 @@ npm run check     # fail if any stamp is stale (pre-push gate)
 ## Map
 
 - `public/*.html`: one page per tool plus `index.html` (the home grid). Page-specific CSS and the glue script are inline; the logic lives in `public/scripts/`.
-- `public/scripts/`: pure, DOM-free modules as classic scripts (not ES modules): `bases.js`, `ipv4.js`, `ipv6.js`, `techcalc.js`, `typing.js`, `eff-wordlist.js`. `main.js` is the speed reader's code. `kit-dialog.js` is vendored.
+- `public/scripts/`: pure, DOM-free modules as classic scripts (not ES modules): `bases.js`, `ipv4.js`, `ipv6.js`, `techcalc.js`, `typing.js`, `eff-wordlist.js`, `fractal.js`. `fractal-worker.js` is the one non-pure file: a Web Worker that loads `fractal.js` with `importScripts`. `main.js` is the speed reader's code. `kit-dialog.js` is vendored.
 - `public/styles/`: `main.css` (shared), `tool.css`, and vendored `kit-dialog.css`.
 - `public/brand/`, `public/vendor/`: icons and manifest; the bundled pdf.js and its licence.
 - `config/site.conf.example`: optional name, icons and footer for self-hosters. `tools/apply-site-config.sh` applies it in the image build.
 - `tools/stamp-assets.mjs`: writes the `?v=<hash>` stamp on every CSS and JS link (`npm run stamp` / `npm run check`).
 - `tools/kit-sync.mjs`: vendors the themed dialog from the shared UI kit at a pinned tag (`npm run kit:sync` / `kit:check`).
 - `Dockerfile`, `nginx.conf`: the image, the `/api/build` endpoint and the cache rules. `docker-compose.yml` is the deployed stack; `docker-compose.example.yml` is for self-hosting.
+- `fixtures/fractal-v1.json`: the shared fractal test data (eight recipes at 64×36 with the RGB of three pixels each). **The recorded values are a contract** with the Octopus keyboard app, which renders the same recipes in Kotlin; do not regenerate them to make a test pass.
 - `test/`: `node --test`. `pages.test.js` runs each page's inline script against a small fake DOM.
 
+## Fractal generator
+
+`public/fractal.html` over `public/scripts/fractal.js`. A *recipe* is a small JSON object (kind, centre, scale, palette and optional shape, colour, light and adjust options) that fully describes a picture; it is the same format the Octopus keyboard reads, so a recipe made here pastes there and gives the same pixels (within ±2 per channel). The page draws on a canvas through `fractal-worker.js` (a coarse pass first, then bands, so the page never freezes), falling back to the page's own thread when there is no Worker. Pan and zoom use pointer events, `touch-action: none` is set on the canvases only, and the recipe lives in the URL hash (`#r=…`). Nothing is sent anywhere.
+
+- Where the choices the spec leaves open are settled (start values, what counts as step `n`, rounding), see the header of `fractal.js`.
+- Gradient angles, in the keyboard's recipe, follow CSS (degrees clockwise from up). Tools does not make gradients; the fractal `rotate` is counter-clockwise.
+- Animation (`anim`) is a page feature only: the recipe stores speeds, the page works out each frame. It is off when the device asks for reduced motion.
+- Pan and zoom move the plain view, so with Spokes, Swirl, Stretch or Ripple on they follow the finger only approximately.
+
 ## Adding things
+
+- **A fractal kind, colour mode or option.** Change the recipe contract first (`octopus-vault/FRACTALS.md`, bump `v` if old readers would misread it), then `fractal.js`: `KINDS`/`COLOR_MODES`, `OPTION_DEFAULTS` and `CLAMPS`, `iterate` or `renderRows`, and `validateRecipe`. Add a recipe to `fixtures/fractal-v1.json` (append; never change recorded pixels), a test in `test/fractal.test.js`, and a row in the `SLIDERS` table in `fractal.html` if it needs a control.
+- **A palette preset or a Random spot.** Add to `PALETTES` or `SPOTS` in `fractal.js`; the tests check they validate.
 
 - **A tool.** Put the logic in `public/scripts/<name>.js` as a classic script that sets a global and also `module.exports` (no `import`); write `test/<name>.test.js` against it. Make `public/<name>.html` a thin page that loads the script, copy the `<nav>` from an existing page, and mark its own link `nav-link active`. Add the link to the `<nav>` of every other page (including `index.html`) and a `tool-card` to `index.html`. Run `npm run stamp`. Add the page to the list in `test/pages.test.js` and a "loads, runs, shows an answer" test there. `test/assets.test.js` proves the nav, stamps and no-import rules; `test/selfhost.test.js` proves no page loads anything from another host.
 - **A change to a script or stylesheet.** Run `npm run stamp` and commit the changed `?v=` values; `npm run check` fails on a stale stamp.
