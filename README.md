@@ -1,7 +1,7 @@
 # octopus-tools
 
 Static browser utilities — speed reader, typing trainer, hash generator, base converter, subnet
-calculator, network planner (VLSM, supernetting, IPv6), tech calculators, fractal generator and password generator.
+calculator, network planner (VLSM, supernetting, IPv6), tech calculators, fractal generator, sky map and password generator.
 
 Plain HTML and JS in `public/`, served by nginx. No backend, no accounts, no
 build step, and no data leaves the browser.
@@ -20,11 +20,12 @@ npm run check     # fail if any stamp is stale (pre-push gate)
 ## Map
 
 - `public/*.html`: one page per tool plus `index.html` (the home grid). Page-specific CSS and the glue script are inline; the logic lives in `public/scripts/`.
-- `public/scripts/`: pure, DOM-free modules as classic scripts (not ES modules): `bases.js`, `ipv4.js`, `ipv6.js`, `techcalc.js`, `typing.js`, `eff-wordlist.js`, `fractal.js`. `fractal-worker.js` is the one non-pure file: a Web Worker that loads `fractal.js` with `importScripts`. `main.js` is the speed reader's code. `kit-dialog.js` is vendored.
+- `public/scripts/`: pure, DOM-free modules as classic scripts (not ES modules): `bases.js`, `ipv4.js`, `ipv6.js`, `techcalc.js`, `typing.js`, `eff-wordlist.js`, `fractal.js`, `astro.js` (sky maths over astronomy-engine), `sky-data.js` (generated constellations and stars). `fractal-worker.js` is the one non-pure file: a Web Worker that loads `fractal.js` with `importScripts`. `main.js` is the speed reader's code. `kit-dialog.js` is vendored.
 - `public/styles/`: `main.css` (shared), `tool.css`, and vendored `kit-dialog.css`.
-- `public/brand/`, `public/vendor/`: icons and manifest; the bundled pdf.js and its licence.
+- `public/brand/`, `public/vendor/`: icons and manifest; the bundled pdf.js and astronomy-engine, each with its licence.
 - `config/site.conf.example`: optional name, icons and footer for self-hosters. `tools/apply-site-config.sh` applies it in the image build.
 - `tools/stamp-assets.mjs`: writes the `?v=<hash>` stamp on every CSS and JS link (`npm run stamp` / `npm run check`).
+- `tools/build-sky-data.mjs`: writes `public/scripts/sky-data.js` from d3-celestial's constellation files (and, if you supply it, a star catalogue). Its header says which star data is and is not bundled, and why.
 - `tools/kit-sync.mjs`: vendors the themed dialog from the shared UI kit at a pinned tag (`npm run kit:sync` / `kit:check`).
 - `Dockerfile`, `nginx.conf`: the image, the `/api/build` endpoint and the cache rules. `docker-compose.yml` is the deployed stack; `docker-compose.example.yml` is for self-hosting.
 - `fixtures/fractal-v1.json`: the shared fractal test data (eight recipes at 64×36 with the RGB of three pixels each). **The recorded values are a contract** with the Octopus keyboard app, which renders the same recipes in Kotlin; do not regenerate them to make a test pass.
@@ -40,7 +41,16 @@ npm run check     # fail if any stamp is stale (pre-push gate)
 - Animation (`anim`) is a page feature only: the recipe stores speeds, the page works out each frame. It is off when the device asks for reduced motion.
 - Pan and zoom move the plain view, so with Spokes, Swirl, Stretch or Ripple on they follow the finger only approximately.
 
+## Sky tonight
+
+`public/sky.html` over `public/scripts/astro.js`, which wraps the vendored astronomy-engine (MIT, `public/vendor/astronomy-engine/`). Angles are degrees, azimuth runs from north through east, longitude is east-positive; star positions are J2000 and are precessed to the date before they become altitude and azimuth (`Astro.project`, plain maths per star, the engine called once per date). Rise, transit and set come back as one sequence (`Astro.riseSet`). The page draws on one canvas in two views: the whole sky from the zenith (north up, east left, as you see it looking up) and a panned "look" view; drag, pinch and wheel use pointer events, with `touch-action: none` on the canvas only. "Point at the sky" uses `deviceorientation` behind a button (with the iOS `requestPermission`). Location is a typed latitude/longitude or the browser's geolocation, kept only in this browser's localStorage.
+
+- **Stars are a stop-gap.** The Yale Bright Star Catalogue's licence cannot be verified (HEASARC says so on its page) and Hipparcos is non-commercial, so `sky-data.js` holds about 90 hand-entered bright stars plus the corners of the constellation figures at a placeholder magnitude (flagged `est`, shown as "an estimate"). Details and the full-catalogue path are in the header of `tools/build-sky-data.mjs`.
+- Not modelled: proper motion, refraction (for the dome), parallax of stars.
+
 ## Adding things
+
+- **Sky data or a sky object.** Constellations and stars come only from `node tools/build-sky-data.mjs --d3 <d3-celestial/data>`; do not edit `sky-data.js`. Maths goes in `astro.js` with a test in `test/astro.test.js` against a published value; drawing and tapping are in `sky.html` (`paint`, `pick`, `refreshInfo`).
 
 - **A fractal kind, colour mode or option.** Change the recipe contract first (`octopus-vault/FRACTALS.md`, bump `v` if old readers would misread it), then `fractal.js`: `KINDS`/`COLOR_MODES`, `OPTION_DEFAULTS` and `CLAMPS`, `iterate` or `renderRows`, and `validateRecipe`. Add a recipe to `fixtures/fractal-v1.json` (append; never change recorded pixels), a test in `test/fractal.test.js`, and a row in the `SLIDERS` table in `fractal.html` if it needs a control.
 - **A palette preset or a Random spot.** Add to `PALETTES` or `SPOTS` in `fractal.js`; the tests check they validate.

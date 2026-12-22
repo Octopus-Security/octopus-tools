@@ -114,8 +114,9 @@ function wrap(el) {
     handlers: {},
     addEventListener(type, fn) { (api.handlers[type] = api.handlers[type] || []).push(fn); },
     fire(type, ev) { (api.handlers[type] || []).forEach(fn => fn(ev)); },
-    // Enough of an element for the canvas-and-controls pages; none of it draws anything.
-    getContext: () => ({ putImageData() {}, drawImage() {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) }),
+    // Enough of an element for the canvas-and-controls pages; none of it draws anything. Any other 2D method is a no-op.
+    getContext: () => new Proxy({ putImageData() {}, drawImage() {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) },
+      { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => ({ addColorStop() {}, width: 0 }) : undefined), set: (t, k, v) => { t[k] = v; return true; } }),
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 360 }),
     setAttribute(k, v) { el.attrs[k] = String(v); }, getAttribute: k => (k in el.attrs ? el.attrs[k] : null),
     closest: () => api, focus() {}, select() {}, click() {}, remove() {}, setPointerCapture() {},
@@ -163,8 +164,8 @@ function boot(page, extra = {}) {
   vm.createContext(sandbox);
 
   // The <script src> tags first, in order, exactly as the browser would.
-  for (const m of html.matchAll(/<script src="\/scripts\/([\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g))
-    vm.runInContext(fs.readFileSync(path.join(pub, 'scripts', m[1]), 'utf8'), sandbox, { filename: m[1] });
+  for (const m of html.matchAll(/<script src="\/((?:scripts|vendor\/astronomy-engine)\/[\w.-]+\.js)(?:\?[^"]*)?"><\/script>/g))
+    vm.runInContext(fs.readFileSync(path.join(pub, m[1]), 'utf8'), sandbox, { filename: m[1] });
 
   // Then the page's own script — the thing under test.
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
@@ -335,6 +336,60 @@ test('fractal.html loads its module, builds its controls and draws', () => {
   for (const want of ['1080×720', '1080×2400', '3840×2160', 'Custom']) assert.ok(sizes.includes(want), want);
 });
 
+test('sky.html loads astronomy-engine and its data, draws, and describes what is tapped', () => {
+  const timers = [], frames = [];
+  const s = boot('sky.html', {
+    performance: { now: () => 0 }, requestAnimationFrame: fn => (frames.push(fn), 1),
+    setTimeout: fn => (timers.push(fn), timers.length), clearTimeout: () => {},
+    matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {},
+    devicePixelRatio: 2, Intl, Date, Float64Array,
+  });
+  const flush = () => frames.splice(0).forEach(fn => fn(0));
+  assert.ok(s.Astro && s.Astronomy && s.SkyData, 'a script did not attach to the page');
+  const d = s.document, text = id => d.getElementById(id).innerHTML;
+  flush();
+  assert.match(d.getElementById('skStatus').textContent, /\d{1,2}:\d{2}.*40\.71, -74\.01.*all sky/, 'the status line is not showing time, place and view');
+  assert.equal((text('skUp').match(/data-body=/g) || []).length, 9, 'the Sun, Moon and seven planets should be listed');
+  assert.ok(s.SkyData.constellations.length >= 80 && s.SkyData.stars.length >= 500);
+
+  // choose the Moon from the list: a card with its phase and its times
+  d.getElementById('skUp').fire('click', { target: { dataset: { body: 'Moon' }, closest() { return this; } } });
+  flush();
+  assert.equal(d.getElementById('skInfoTitle').textContent, 'Moon');
+  for (const word of ['Magnitude', 'Position', 'Phase', 'Rises', 'Highest', 'Sets', 'Next full Moon']) assert.ok(text('skInfoFacts').includes(word), word);
+
+  // the time slider moves the clock by the stated amount
+  const before = d.getElementById('skStatus').textContent;
+  d.getElementById('skOffset').value = '720';
+  d.getElementById('skOffset').fire('input', {}); flush();
+  assert.notEqual(d.getElementById('skStatus').textContent, before);
+  assert.match(d.getElementById('skOffsetLabel').textContent, /Move 12 h/);
+
+  // a latitude out of range is refused in words, and a good one is taken
+  d.getElementById('skLat').value = '123'; d.getElementById('skLat').fire('change', {});
+  assert.match(d.getElementById('skPlaceNote').textContent, /-90 to 90/);
+  d.getElementById('skLat').value = '-33.87'; d.getElementById('skLon').value = '151.21'; d.getElementById('skLon').fire('change', {}); flush();
+  assert.match(d.getElementById('skStatus').textContent, /-33\.87, 151\.21/);
+
+  // look mode, red mode and a drag and a tap do not throw
+  d.getElementById('skMode').fire('click', {}); flush();
+  assert.match(d.getElementById('skStatus').textContent, /looking/);
+  d.getElementById('skRed').checked = true; d.getElementById('skRed').fire('change', {}); flush();
+  const cv = d.getElementById('skCanvas');
+  cv.fire('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+  cv.fire('pointermove', { pointerId: 1, clientX: 140, clientY: 120 });
+  cv.fire('pointerup', { pointerId: 1, clientX: 140, clientY: 120, type: 'pointerup' });
+  cv.fire('pointerdown', { pointerId: 2, clientX: 300, clientY: 200 });
+  cv.fire('pointerup', { pointerId: 2, clientX: 300, clientY: 200, type: 'pointerup' });
+  cv.fire('wheel', { deltaY: -100 }); flush();
+
+  const html = fs.readFileSync(path.join(pub, 'sky.html'), 'utf8');
+  assert.equal((html.match(/touch-action/g) || []).length, 1, 'touch-action should be set on the canvas only');
+  assert.doesNotMatch(html, /<table/);
+  assert.match(html, /requestPermission/, 'the iOS-style motion permission is not asked for');
+  assert.match(html, /<label for="skLat">/);
+});
+
 function bootFractal(extra) {
   const timers = [];
   class ImageData { constructor(data, w, h) { this.data = data; this.width = w; this.height = h; } }
@@ -409,11 +464,11 @@ test('fractal.html: a worker that fails hands its job back to the page, which st
 test('each page loads the script it uses, and uses the script it loads', () => {
   // A page that reaches for Bases without loading bases.js is a blank page in a
   // browser and a passing test everywhere else.
-  for (const page of ['baseconv.html', 'subnet.html', 'netcalc.html', 'techcalc.html', 'typing.html', 'password-generator.html', 'fractal.html']) {
+  for (const page of ['baseconv.html', 'subnet.html', 'netcalc.html', 'techcalc.html', 'typing.html', 'password-generator.html', 'fractal.html', 'sky.html']) {
     const html   = fs.readFileSync(path.join(pub, page), 'utf8');
     const loaded = [...html.matchAll(/<script src="\/scripts\/([\w.-]+)\.js/g)].map(m => m[1]);
     const body   = html.replace(/<script src[^>]*><\/script>/g, '');
-    for (const [file, name] of Object.entries({ bases: 'Bases', ipv4: 'IPv4', ipv6: 'IPv6', techcalc: 'TechCalc', typing: 'Typing', 'eff-wordlist': 'EffWords', fractal: 'Fractal' })) {
+    for (const [file, name] of Object.entries({ bases: 'Bases', ipv4: 'IPv4', ipv6: 'IPv6', techcalc: 'TechCalc', typing: 'Typing', 'eff-wordlist': 'EffWords', fractal: 'Fractal', astro: 'Astro' })) {
       const used = new RegExp(`\\b${name}\\.`).test(body);
       assert.equal(used, loaded.includes(file),
         `${page}: ${name} is ${used ? 'used' : 'unused'} but ${file}.js is ${loaded.includes(file) ? '' : 'not '}loaded`);

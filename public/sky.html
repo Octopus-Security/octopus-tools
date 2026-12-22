@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Octopus Tools — Sky Tonight</title>
+  <link rel="stylesheet" href="/styles/main.css?v=aede35c6" />
+  <link rel="stylesheet" href="/styles/tool.css?v=f3fb6f6a" />
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <link rel="manifest" href="/brand/site.webmanifest" crossorigin="anonymous">
+  <style>
+    .sk-wrap { max-width: 1180px; margin: 0 auto; padding: 14px 16px 60px; width: 100%; }
+    .sk-wrap > h1 { font-size: 1.4rem; margin: 6px 0 4px; }
+    .sk-wrap > .lead { color: var(--text-muted); font-size: 0.9rem; line-height: 1.5; margin-bottom: 12px; }
+    .sk-layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+    .sk-stage { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0 8px; min-width: 0; }
+    .sk-view { position: relative; height: clamp(300px, 52vh, 640px); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #02030a; }
+    #skCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    #skCanvas.dragging { cursor: grabbing; }
+    .sk-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+    .sk-status { color: var(--text-muted); font-size: 0.85rem; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+    .sk-side { min-width: 0; }
+    @media (min-width: 900px) {
+      .sk-layout { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); align-items: start; }
+      .sk-stage { top: 72px; }
+      .sk-view { height: clamp(420px, 74vh, 820px); }
+    }
+    .sk-card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; min-width: 0; }
+    .sk-card h2 { font-size: 1.05rem; margin: 0 0 6px; }
+    .sk-card .o-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; margin: 0; }
+    .sk-card dt { color: var(--text-muted); font-size: 0.78rem; }
+    .sk-card dd { margin: 0 0 4px; font-size: 0.92rem; overflow-wrap: anywhere; }
+    details.sk-sec { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; min-width: 0; }
+    details.sk-sec > summary { min-height: 44px; padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; list-style: none; }
+    details.sk-sec > summary::-webkit-details-marker { display: none; }
+    details.sk-sec > summary::before { content: "\25B8"; margin-right: 8px; color: var(--text-muted); }
+    details.sk-sec[open] > summary::before { content: "\25BE"; }
+    .sk-body { padding: 4px 14px 16px; }
+    .sk-body .row { margin-top: 10px; }
+    .sk-body input[type=range] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+    .sk-body .t-input { font-size: 16px; }
+    .sk-check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 0.92rem; }
+    .sk-check input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
+    .sk-hint { color: var(--text-muted); font-size: 0.78rem; line-height: 1.4; margin-top: 6px; }
+    .sk-list { display: grid; gap: 6px; margin-top: 8px; }
+    .sk-list button { min-height: 44px; text-align: left; display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 6px 12px; }
+    .sk-list .sub { color: var(--text-muted); font-size: 0.82rem; }
+    .sk-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sk-grid2 label { font-size: 0.82rem; color: var(--text-muted); display: block; margin-bottom: 2px; }
+    html.sk-red { --bg: #000; --bg-2: #100000; --bg-3: #1c0000; --border: #3a0000; --text: #d00000; --text-muted: #8a0000; --accent: #b00000; --accent-hover: #d00000; --header-bg: rgba(0,0,0,.9); --good: #a00000; --warn: #a00000; --bad: #ff2020; }
+    html.sk-red .t-btn.primary { color: #000; }
+  </style>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand">🐙 Octopus Tools</a>
+      <nav>
+        <a href="/" class="nav-link">Home</a>
+        <a href="/speed-reader.html" class="nav-link">Speed Reader</a>
+        <a href="/typing.html" class="nav-link">Typing</a>
+        <a href="/hash.html" class="nav-link">Hash</a>
+        <a href="/baseconv.html" class="nav-link">Base Conv</a>
+        <a href="/subnet.html" class="nav-link">Subnet</a>
+        <a href="/netcalc.html" class="nav-link">Network</a>
+        <a href="/techcalc.html" class="nav-link">Calc</a>
+        <a href="/fractal.html" class="nav-link">Fractals</a>
+        <a href="/sky.html" class="nav-link active">Sky</a>
+        <a href="/password-generator.html" class="nav-link">Password</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="sk-wrap" id="skRoot">
+    <h1>Sky tonight</h1>
+    <p class="lead">The sky for any place and time. Drag to turn, pinch or scroll to zoom, tap a star or planet. Everything is worked out in your browser; your place is never sent anywhere.</p>
+
+    <div class="sk-layout">
+      <div class="sk-stage">
+        <div class="sk-view"><canvas id="skCanvas" aria-label="Map of the sky. Drag to turn, pinch or scroll to zoom, tap an object for details."></canvas></div>
+        <div class="sk-bar">
+          <button class="t-btn" id="skNow" type="button">Now</button>
+          <button class="t-btn" id="skPlay" type="button" aria-pressed="false">Play</button>
+          <button class="t-btn" id="skMode" type="button">Look mode</button>
+          <span class="sk-status" id="skStatus" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="sk-side">
+
+        <div class="sk-card" id="skInfo" aria-live="polite">
+          <h2 id="skInfoTitle">Tap something in the sky</h2>
+          <dl class="o-facts" id="skInfoFacts"></dl>
+        </div>
+
+        <details class="sk-sec" open>
+          <summary>Time</summary>
+          <div class="sk-body">
+            <div class="row"><label class="field-label" for="skWhen">Date and time</label>
+              <input class="t-input" id="skWhen" type="datetime-local" /></div>
+            <div class="row" style="margin-top:6px"><label class="field-label" for="skOffset" id="skOffsetLabel">Move 0 h from that time</label></div>
+            <input type="range" id="skOffset" min="-1440" max="1440" step="5" value="0" aria-labelledby="skOffsetLabel" />
+            <div class="row"><label class="field-label" for="skSpeed">Play speed</label>
+              <select class="t-select" id="skSpeed">
+                <option value="60">1 minute a second</option>
+                <option value="600" selected>10 minutes a second</option>
+                <option value="3600">1 hour a second</option>
+                <option value="21600">6 hours a second</option>
+              </select></div>
+            <p class="sk-hint" id="skTz"></p>
+          </div>
+        </details>
+
+        <details class="sk-sec">
+          <summary>Place</summary>
+          <div class="sk-body">
+            <div class="sk-grid2">
+              <div><label for="skLat">Latitude (north +)</label><input class="t-input" id="skLat" type="number" inputmode="decimal" step="0.0001" min="-90" max="90" value="40.7128" style="width:100%" /></div>
+              <div><label for="skLon">Longitude (east +)</label><input class="t-input" id="skLon" type="number" inputmode="decimal" step="0.0001" min="-180" max="180" value="-74.006" style="width:100%" /></div>
+            </div>
+            <div class="row"><button class="t-btn primary" id="skLocate" type="button">Use my location</button></div>
+            <p class="sk-hint" id="skPlaceNote">Starts at New York until you set a place. Your browser asks before sharing a location, and the answer stays on this device.</p>
+          </div>
+        </details>
+
+        <details class="sk-sec">
+          <summary>Show</summary>
+          <div class="sk-body">
+            <div class="sk-check"><input type="checkbox" id="skLines" checked /><label for="skLines">Constellation lines</label></div>
+            <div class="sk-check"><input type="checkbox" id="skNames" checked /><label for="skNames">Constellation names</label></div>
+            <div class="sk-check"><input type="checkbox" id="skStarNames" checked /><label for="skStarNames">Star names</label></div>
+            <div class="sk-check"><input type="checkbox" id="skGrid" /><label for="skGrid">Altitude rings</label></div>
+            <div class="sk-check"><input type="checkbox" id="skRed" /><label for="skRed">Red night vision</label></div>
+            <div class="row"><button class="t-btn" id="skReset" type="button">Reset the view</button></div>
+          </div>
+        </details>
+
+        <details class="sk-sec">
+          <summary>Point at the sky</summary>
+          <div class="sk-body">
+            <div class="row"><button class="t-btn" id="skPoint" type="button" aria-pressed="false">Point at the sky</button></div>
+            <p class="sk-hint" id="skPointNote">Hold your phone up and the map follows where it points. It needs your phone's compass and tilt sensors, and the browser asks first. Nothing leaves the phone.</p>
+          </div>
+        </details>
+
+        <details class="sk-sec" id="skUpSec">
+          <summary>What is up</summary>
+          <div class="sk-body"><div class="sk-list" id="skUp"></div></div>
+        </details>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <a href="/">Octopus Tools</a>
+  </footer>
+
+  <script src="/vendor/astronomy-engine/astronomy.browser.min.js?v=d1b3ab4b"></script>
+  <script src="/scripts/astro.js?v=468b481f"></script>
+  <script src="/scripts/sky-data.js?v=0c0b3ede"></script>
+  <script>
+  (function () {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+    const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+    const canvas = $('skCanvas'), ctx = canvas.getContext('2d');
+    const store = (() => { try { return window.localStorage || null; } catch (e) { return null; } })();
+    const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // ── State ────────────────────────────────────────────────────────────────
+    const S = {
+      loc: { lat: 40.7128, lon: -74.006 },
+      anchor: Date.now(), offsetMin: 0, when: new Date(), live: true, playing: false,
+      mode: 'dome',                // 'dome' = whole sky from the zenith, 'look' = a panned view
+      rot: 0,                      // dome: the azimuth at the top of the screen
+      az0: 180, alt0: 35,          // look: where the view is centred
+      zoom: 1, red: false,
+      lines: true, names: true, starNames: true, grid: false,
+      selected: null, pointing: false, w: 640, h: 360, dpr: 1,
+    };
+    try { const saved = store && JSON.parse(store.getItem('octopus.sky.loc') || 'null'); if (saved && isFinite(saved.lat) && isFinite(saved.lon)) { S.loc = { lat: +saved.lat, lon: +saved.lon }; } } catch (e) {}
+
+    // ── Catalogue: stars and the corners of the constellation figures, projected as one batch ──
+    const data = SkyData, STARS = data.stars;
+    const V = [], vIndex = new Map();
+    const vert = (ra, dec) => { const k = ra + ',' + dec; if (!vIndex.has(k)) { vIndex.set(k, V.length); V.push([ra, dec]); } return vIndex.get(k); };
+    const CONS = data.constellations.map(c => ({ id: c.id, name: c.name, rank: c.rank, label: vert(c.ra, c.dec),
+      segs: c.lines.map(l => l.map(p => vert(p[0], p[1]))) }));
+    let starHz = null, vertHz = null, bodies = [], sunAlt = -90, moonInfo = null;
+
+    function recompute() {
+      const t = S.when;
+      starHz = Astro.project(STARS, t, S.loc);
+      vertHz = Astro.project(V, t, S.loc);
+      bodies = Astro.bodies(t, S.loc);
+      sunAlt = bodies[0].alt;
+      moonInfo = Astro.moonPhase(t);
+    }
+
+    // ── Projection ───────────────────────────────────────────────────────────
+    // dome: stereographic about the zenith, north up, east LEFT (you are looking up). look: stereographic about
+    // (az0, alt0), east to the right (you are looking out).
+    function geom() {
+      const m = Math.min(S.w, S.h);
+      if (S.mode === 'dome') return { s: (0.47 * m / 2) * S.zoom };
+      return { s: (m / 2) / (2 * Math.tan(Math.PI / 8)) * S.zoom };       // 90 degrees across at zoom 1
+    }
+    let G = geom();
+    function proj(az, alt) {
+      const cx = S.w / 2, cy = S.h / 2;
+      if (S.mode === 'dome') {
+        const r = 2 * Math.tan((90 - alt) * D2R / 2), a = (az - S.rot) * D2R;
+        return { x: cx - G.s * r * Math.sin(a), y: cy - G.s * r * Math.cos(a), ok: alt > -0.5 };
+      }
+      const a0 = S.alt0 * D2R, da = (az - S.az0) * D2R, al = alt * D2R;
+      const cosc = Math.sin(a0) * Math.sin(al) + Math.cos(a0) * Math.cos(al) * Math.cos(da);
+      if (cosc < -0.6) return { x: 0, y: 0, ok: false };
+      const k = 2 / (1 + cosc);
+      return { x: cx + G.s * k * Math.cos(al) * Math.sin(da),
+               y: cy - G.s * k * (Math.cos(a0) * Math.sin(al) - Math.sin(a0) * Math.cos(al) * Math.cos(da)), ok: alt > -0.5 };
+    }
+
+    // ── Colours ──────────────────────────────────────────────────────────────
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const BV = [[-0.3, 155, 176, 255], [0, 202, 215, 255], [0.3, 248, 247, 255], [0.6, 255, 244, 234], [0.9, 255, 225, 190], [1.3, 255, 190, 120], [1.8, 255, 150, 90]];
+    function bvColour(bv) {
+      bv = clamp(bv, BV[0][0], BV[BV.length - 1][0]);
+      for (let i = 1; i < BV.length; i++) if (bv <= BV[i][0]) { const a = BV[i - 1], b = BV[i], t = (bv - a[0]) / (b[0] - a[0]); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t), lerp(a[3], b[3], t)]; }
+      return [255, 150, 90];
+    }
+    function rgba(c, a) {
+      if (S.red) { const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; return 'rgba(' + Math.round(clamp(l * 1.05, 0, 255)) + ',0,0,' + a.toFixed(3) + ')'; }
+      return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a.toFixed(3) + ')';
+    }
+    // The sky's colour from the Sun's altitude.
+    const SKY = [[-18, [2, 3, 10]], [-12, [8, 14, 36]], [-6, [30, 50, 100]], [-0.8, [90, 110, 160]], [6, [95, 150, 215]], [90, [80, 140, 215]]];
+    function skyColour(alt) {
+      alt = clamp(alt, -18, 90);
+      for (let i = 1; i < SKY.length; i++) if (alt <= SKY[i][0]) { const a = SKY[i - 1], b = SKY[i], t = (alt - a[0]) / (b[0] - a[0]); return [0, 1, 2].map(j => lerp(a[1][j], b[1][j], t)); }
+      return SKY[SKY.length - 1][1];
+    }
+
+    // ── Drawing ──────────────────────────────────────────────────────────────
+    let queued = false;
+    function draw() { if (queued) return; queued = true; (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : fn => setTimeout(fn, 16))(paint); }
+
+    function sizeStar(mag) { return clamp(0.5 + (5.6 - mag) * 0.36, 0.7, 4.2) * Math.pow(S.zoom, 0.25); }
+
+    function paint() {
+      queued = false;
+      if (!starHz) recompute();
+      G = geom();
+      ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+      ctx.clearRect(0, 0, S.w, S.h);
+      const sky = skyColour(sunAlt);
+      ctx.fillStyle = rgba(sky, 1); ctx.fillRect(0, 0, S.w, S.h);
+      const fade = Math.max(0.12, clamp((-sunAlt - 1) / 11, 0, 1));          // stars fade as the Sun's light grows
+
+      // constellation lines
+      if (S.lines) {
+        ctx.lineWidth = 1; ctx.strokeStyle = rgba([110, 150, 210], 0.45 * fade + 0.05);
+        ctx.beginPath();
+        for (const c of CONS) for (const seg of c.segs) {
+          let prev = null;
+          for (const vi of seg) {
+            const p = proj(vertHz.az[vi], vertHz.alt[vi]);
+            if (prev && prev.ok && p.ok && Math.abs(p.x - prev.x) < S.w * 2) { ctx.moveTo(prev.x, prev.y); ctx.lineTo(p.x, p.y); }
+            prev = p;
+          }
+        }
+        ctx.stroke();
+      }
+
+      // altitude rings, and the horizon
+      if (S.grid) { ctx.strokeStyle = rgba([120, 140, 180], 0.25); ctx.lineWidth = 1; for (const alt of [30, 60]) ring(alt); }
+
+      // stars
+      for (let i = 0; i < STARS.length; i++) {
+        const st = STARS[i];
+        if (starHz.alt[i] < -0.5) continue;
+        const p = proj(starHz.az[i], starHz.alt[i]);
+        if (!p.ok || p.x < -10 || p.y < -10 || p.x > S.w + 10 || p.y > S.h + 10) continue;
+        const est = st[5], r = est ? 1.0 * Math.pow(S.zoom, 0.2) : sizeStar(st[2]), c = est ? [190, 198, 222] : bvColour(st[3]);
+        const a = (est ? 0.38 : clamp(0.55 + (5 - st[2]) * 0.15, 0.4, 1)) * fade;
+        if (st[2] < 1.3 && !est) { ctx.fillStyle = rgba(c, 0.16 * fade); ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, 6.2832); ctx.fill(); }
+        ctx.fillStyle = rgba(c, a); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.2832); ctx.fill();
+      }
+
+      // names
+      ctx.textBaseline = 'middle';
+      if (S.starNames) {
+        ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = rgba([200, 215, 255], 0.8 * Math.max(fade, 0.3));
+        for (let i = 0; i < STARS.length; i++) {
+          const st = STARS[i]; if (!st[4] || starHz.alt[i] < 1) continue;
+          if (st[2] > (S.zoom < 1.5 ? 1.7 : S.zoom < 3 ? 2.4 : 9)) continue;
+          const p = proj(starHz.az[i], starHz.alt[i]);
+          if (p.ok && p.x > 0 && p.y > 0 && p.x < S.w && p.y < S.h) ctx.fillText(st[4], p.x + sizeStar(st[2]) + 3, p.y);
+        }
+      }
+      if (S.names) {
+        ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = rgba([130, 170, 230], 0.75 * Math.max(fade, 0.35));
+        for (const c of CONS) {
+          if (c.rank > (S.zoom < 1.3 ? 1 : S.zoom < 2.5 ? 2 : 3)) continue;
+          const vi = c.label, p = proj(vertHz.az[vi], vertHz.alt[vi]);
+          if (p.ok && p.x > 20 && p.y > 8 && p.x < S.w - 20 && p.y < S.h - 8) ctx.fillText(c.name.toUpperCase(), p.x, p.y);
+        }
+      }
+
+      ground();
+
+      // planets, Sun and Moon
+      for (const b of bodies) {
+        if (b.alt < -0.5) continue;
+        const p = proj(b.az, b.alt);
+        if (!p.ok || p.x < -30 || p.y < -30 || p.x > S.w + 30 || p.y > S.h + 30) continue;
+        b.sx = p.x; b.sy = p.y;
+        if (b.name === 'Sun') sun(p);
+        else if (b.name === 'Moon') moon(p, b);
+        else planet(p, b);
+      }
+
+      // cardinal letters
+      ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, az]) => {
+        const p = proj(az, S.mode === 'dome' ? 3 : 2);
+        if (p.x > 8 && p.y > 8 && p.x < S.w - 8 && p.y < S.h - 8) { ctx.fillStyle = rgba(l === 'N' ? [255, 120, 100] : [230, 230, 230], 0.95); ctx.fillText(l, p.x, p.y); }
+      });
+
+      // the selected object's ring
+      if (S.selected) {
+        const s = S.selected, pos = selectedPos();
+        if (pos) { const p = proj(pos.az, pos.alt); if (p.ok) { ctx.strokeStyle = rgba([255, 255, 255], 0.9); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 6.2832); ctx.stroke(); } }
+      }
+      $('skStatus').textContent = statusLine();
+    }
+
+    function ring(alt) {
+      if (S.mode === 'dome') { const p = proj(0, alt), q = proj(180, alt); ctx.beginPath(); ctx.arc(S.w / 2, S.h / 2, Math.hypot(p.x - S.w / 2, p.y - S.h / 2), 0, 6.2832); ctx.stroke(); return; }
+      ctx.beginPath(); let pen = false;
+      for (let az = 0; az <= 360; az += 3) { const p = proj(az, alt); if (p.ok) { pen ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); pen = true; } else pen = false; }
+      ctx.stroke();
+    }
+
+    // The ground: outside the horizon circle in the dome, and below the horizon line when looking out.
+    function ground() {
+      const gc = S.red ? 'rgba(14,0,0,0.96)' : 'rgba(8,10,14,0.94)';
+      ctx.fillStyle = gc;
+      if (S.mode === 'dome') {
+        const R = G.s * 2;
+        ctx.beginPath(); ctx.rect(0, 0, S.w, S.h); ctx.arc(S.w / 2, S.h / 2, R, 0, 6.2832, true); ctx.fill('evenodd');
+        ctx.strokeStyle = rgba([150, 170, 200], 0.6); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(S.w / 2, S.h / 2, R, 0, 6.2832); ctx.stroke();
+        return;
+      }
+      const a0 = S.alt0;
+      ctx.strokeStyle = rgba([150, 170, 200], 0.6); ctx.lineWidth = 1.5;
+      if (Math.abs(a0) < 3) {                                    // nearly level: the horizon is a straight line
+        const y = S.h / 2 + G.s * 2 * Math.tan(a0 * D2R / 2);
+        ctx.beginPath(); if (a0 >= 0) ctx.rect(-5e3, y, 1e4, 5e3); else ctx.rect(-5e3, y - 5e3, 1e4, 5e3); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S.w, y); ctx.stroke();
+        return;
+      }
+      // otherwise it is a circle: sky inside it when looking up, ground inside it when looking down
+      const r = Math.abs(2 / Math.sin(a0 * D2R)) * G.s, cyH = S.h / 2 - G.s * 2 / Math.tan(a0 * D2R);
+      ctx.beginPath();
+      if (a0 > 0) { ctx.rect(-5e3, -5e3, 1e4, 1e4); ctx.arc(S.w / 2, cyH, r, 0, 6.2832, true); ctx.fill('evenodd'); }
+      else { ctx.arc(S.w / 2, cyH, r, 0, 6.2832); ctx.fill(); }
+      ctx.beginPath(); ctx.arc(S.w / 2, cyH, r, 0, 6.2832); ctx.stroke();
+    }
+
+    function sun(p) {
+      const r = 10 * Math.pow(S.zoom, 0.25);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 4);
+      g.addColorStop(0, rgba([255, 240, 170], 0.9)); g.addColorStop(1, rgba([255, 200, 80], 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 4, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = rgba([255, 244, 200], 1); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.2832); ctx.fill();
+      label(p, 'Sun', r + 4);
+    }
+    function moon(p, b) {
+      const r = 12 * Math.pow(S.zoom, 0.25), sunB = bodies[0], sp = proj(sunB.az, sunB.alt);
+      const f = moonInfo.fraction, waxing = moonInfo.angle < 180;
+      let th = Math.atan2(sp.y - p.y, sp.x - p.x);
+      if (!isFinite(th)) th = 0;
+      const g = ctx.createRadialGradient(p.x, p.y, r * 0.8, p.x, p.y, r * 3);
+      g.addColorStop(0, rgba([220, 225, 255], 0.28 * f + 0.05)); g.addColorStop(1, rgba([220, 225, 255], 0));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, 6.2832); ctx.fill();
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(th);
+      ctx.fillStyle = rgba([70, 75, 95], 1); ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fill();        // the dark side
+      ctx.fillStyle = rgba([240, 238, 225], 1); ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);                                                    // the lit limb faces the Sun
+      ctx.ellipse(0, 0, Math.max(0.01, Math.abs(1 - 2 * f) * r), r, 0, Math.PI / 2, f < 0.5 ? -Math.PI / 2 : 3 * Math.PI / 2, f < 0.5);
+      ctx.fill(); ctx.restore();
+      label(p, 'Moon', r + 4);
+    }
+    const PCOL = { Mercury: [200, 190, 170], Venus: [255, 250, 225], Mars: [255, 140, 100], Jupiter: [255, 235, 200], Saturn: [250, 225, 160], Uranus: [170, 235, 240], Neptune: [150, 170, 255] };
+    function planet(p, b) {
+      const r = clamp(2.4 + (2.5 - b.mag) * 0.7, 2.6, 5.5) * Math.pow(S.zoom, 0.2), c = PCOL[b.name] || [255, 255, 255];
+      ctx.fillStyle = rgba(c, 0.25); ctx.beginPath(); ctx.arc(p.x, p.y, r * 2.2, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = rgba(c, 1); ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.2832); ctx.fill();
+      label(p, b.name, r + 4);
+    }
+    function label(p, text, dx) {
+      ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = rgba([255, 255, 255], 0.95); ctx.fillText(text, p.x + dx, p.y - 2);
+    }
+
+    // ── Time ─────────────────────────────────────────────────────────────────
+    const two = n => String(n).padStart(2, '0');
+    const localInput = d => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + ':' + two(d.getMinutes());
+    function setWhen(d, fromSlider) {
+      S.when = d; recompute();
+      if (!fromSlider) $('skOffset').value = String(clamp(Math.round((d.getTime() - S.anchor) / 300000) * 5, -1440, 1440));
+      $('skWhen').value = localInput(S.anchor ? new Date(S.anchor) : d);
+      $('skOffsetLabel').textContent = 'Move ' + (S.offsetMin / 60).toFixed(1).replace('.0', '') + ' h from that time';
+      if (!S.playing || (++frames % 20) === 0) { refreshInfo(); refreshUp(); }
+      draw();
+    }
+    let frames = 0;
+    function setAnchor(ms) { S.anchor = ms; S.offsetMin = 0; $('skOffset').value = '0'; setWhen(new Date(ms), true); }
+    function fmtTime(d) {
+      if (!d) return 'does not happen in the next 24 hours';
+      const same = d.toDateString() === S.when.toDateString();
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + (same ? '' : ' ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' }));
+    }
+    function utc(d) { return d ? ' (' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ' UTC)' : ''; }
+    function localMidnight() { const d = new Date(S.when); d.setHours(0, 0, 0, 0); return d; }
+
+    // ── Selecting and describing an object ───────────────────────────────────
+    const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    const compass = az => COMPASS[Math.round(az / 22.5) % 16];
+    const pos = (alt, az) => (alt < 0 ? 'below the horizon, ' : '') + alt.toFixed(1) + '° up, bearing ' + Math.round(az) + '° (' + compass(az) + ')';
+    function selectedPos() {
+      const s = S.selected; if (!s) return null;
+      if (s.kind === 'body') { const b = bodies.find(x => x.name === s.name); return b ? { alt: b.alt, az: b.az } : null; }
+      return starHz && s.i < STARS.length ? { alt: starHz.alt[s.i], az: starHz.az[s.i] } : null;
+    }
+    function fact(k, v) { return '<dt>' + k + '</dt><dd>' + v + '</dd>'; }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    function refreshInfo() {
+      const s = S.selected, title = $('skInfoTitle'), facts = $('skInfoFacts');
+      if (!s) { title.textContent = 'Tap something in the sky'; facts.innerHTML = ''; return; }
+      const at = localMidnight();
+      let html = '';
+      if (s.kind === 'body') {
+        const b = bodies.find(x => x.name === s.name), rs = Astro.riseSet(s.name, at, S.loc);
+        const type = s.name === 'Sun' ? 'Star (our Sun)' : s.name === 'Moon' ? 'Moon' : 'Planet';
+        title.textContent = s.name;
+        html += fact('Type', type);
+        html += fact('Magnitude', b.mag.toFixed(1));
+        html += fact('Position', pos(b.alt, b.az));
+        if (s.name === 'Moon') html += fact('Phase', esc(moonInfo.name) + ', ' + Math.round(moonInfo.fraction * 100) + '% lit');
+        else if (s.name !== 'Sun') html += fact('Lit by the Sun', Math.round(b.fraction * 100) + '%');
+        html += fact('Distance', b.distAu < 0.01 ? Math.round(b.distAu * 149597870.7).toLocaleString() + ' km' : b.distAu.toFixed(2) + ' AU');
+        html += fact('Rises', fmtTime(rs.rise) + utc(rs.rise)) + fact('Highest', fmtTime(rs.transit) + utc(rs.transit) + ', ' + rs.transitAlt.toFixed(0) + '° up') + fact('Sets', fmtTime(rs.set) + utc(rs.set));
+        if (s.name === 'Moon') {
+          const nf = Astro.nextMoonPhase(180, S.when), nn = Astro.nextMoonPhase(0, S.when);
+          html += fact('Next full Moon', fmtTime(nf) + utc(nf)) + fact('Next new Moon', fmtTime(nn) + utc(nn));
+        }
+      } else {
+        const st = STARS[s.i], hz = { alt: starHz.alt[s.i], az: starHz.az[s.i] }, rs = Astro.starRiseSet(st[0], st[1], at, S.loc), con = Astro.constellationOf(st[0], st[1]);
+        title.textContent = st[4] || 'Unnamed star';
+        html += fact('Type', 'Star') + fact('Constellation', esc(con.name));
+        html += fact('Magnitude', st[5] ? 'about ' + st[2].toFixed(1) + ' (an estimate)' : st[2].toFixed(2)) + fact('Position', pos(hz.alt, hz.az));
+        if (!st[5]) html += fact('Colour (B−V)', st[3].toFixed(2));
+        html += fact('Rises', fmtTime(rs.rise) + utc(rs.rise)) + fact('Highest', fmtTime(rs.transit) + utc(rs.transit) + ', ' + rs.transitAlt.toFixed(0) + '° up') + fact('Sets', fmtTime(rs.set) + utc(rs.set));
+      }
+      facts.innerHTML = html;
+    }
+
+    function pick(x, y) {
+      let best = null, bd = 26;
+      for (const b of bodies) if (b.alt > -0.5 && b.sx !== undefined) { const d = Math.hypot(b.sx - x, b.sy - y) - (b.name === 'Sun' || b.name === 'Moon' ? 8 : 4); if (d < bd) { bd = d; best = { kind: 'body', name: b.name }; } }
+      if (!best) for (let i = 0; i < STARS.length; i++) {
+        if (starHz.alt[i] < -0.5) continue;
+        if (STARS[i][2] > 5 && S.zoom < 3) continue;
+        const p = proj(starHz.az[i], starHz.alt[i]);
+        if (!p.ok) continue;
+        const d = Math.hypot(p.x - x, p.y - y) - sizeStar(STARS[i][2]) - (STARS[i][4] ? 6 : 0);
+        if (d < bd) { bd = d; best = { kind: 'star', i }; }
+      }
+      return best;
+    }
+
+    // ── What is up ───────────────────────────────────────────────────────────
+    function refreshUp() {
+      const rows = bodies.map(b => '<button class="t-btn" type="button" data-body="' + b.name + '"><span>' + b.name + '</span><span class="sub">' + (b.alt > 0 ? b.alt.toFixed(0) + '° up, ' + compass(b.az) : 'below the horizon') + '</span></button>');
+      $('skUp').innerHTML = rows.join('') + '<p class="sk-hint">' + esc(twilightWords()) + '</p>';
+    }
+    function twilightWords() {
+      const t = Astro.twilight(sunAlt);
+      return 'The Sun is ' + Math.abs(sunAlt).toFixed(0) + '° ' + (sunAlt >= 0 ? 'above' : 'below') + ' the horizon: ' + ({ day: 'daytime', civil: 'civil twilight', nautical: 'nautical twilight', astronomical: 'astronomical twilight', night: 'full night' })[t] + '.';
+    }
+    function statusLine() {
+      const d = S.when;
+      return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · ' + S.loc.lat.toFixed(2) + ', ' + S.loc.lon.toFixed(2) + ' · ' + (S.mode === 'dome' ? 'all sky' : 'looking ' + compass(S.az0) + ' ' + Math.round(S.alt0) + '°');
+    }
+
+    // ── Canvas size ──────────────────────────────────────────────────────────
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      S.dpr = Math.min(window.devicePixelRatio || 1, 3);
+      S.w = Math.max(100, r.width || 640); S.h = Math.max(100, r.height || 360);
+      canvas.width = Math.round(S.w * S.dpr); canvas.height = Math.round(S.h * S.dpr);
+      draw();
+    }
+    if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(canvas); else if (window.addEventListener) window.addEventListener('resize', resize);
+
+    // ── Touch, mouse and pen: drag to turn, pinch to zoom, tap to pick ──────
+    const ptrs = new Map(); let down = null, lastPinch = null;
+    const rel = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    function turn(dx, dy, x, y) {
+      if (S.pointing) return;
+      if (S.mode === 'dome') {
+        const cx = S.w / 2, cy = S.h / 2, a1 = Math.atan2(y - dy - cy, x - dx - cx), a2 = Math.atan2(y - cy, x - cx);
+        S.rot = (S.rot + (a2 - a1) * R2D + 720) % 360;                  // the sky follows the finger round the centre
+      } else {
+        const per = (90 / S.zoom) / Math.min(S.w, S.h);
+        S.az0 = (S.az0 - dx * per + 720) % 360; S.alt0 = clamp(S.alt0 + dy * per, -15, 90);
+      }
+      draw();
+    }
+    function zoomBy(f) { S.zoom = clamp(S.zoom * f, S.mode === 'dome' ? 0.7 : 0.6, 14); draw(); }
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+      const p = rel(e); ptrs.set(e.pointerId, p);
+      if (ptrs.size === 1) down = { x: p.x, y: p.y, t: Date.now(), moved: 0 }; else { down = null; lastPinch = null; }
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId)) return;
+      const prev = ptrs.get(e.pointerId), p = rel(e);
+      ptrs.set(e.pointerId, p);
+      if (ptrs.size === 1) { const dx = p.x - prev.x, dy = p.y - prev.y; if (down) down.moved += Math.abs(dx) + Math.abs(dy); turn(dx, dy, p.x, p.y); }
+      else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+        if (lastPinch) {
+          if (lastPinch.d > 0) zoomBy(d / lastPinch.d);
+          if (S.mode === 'dome' && !S.pointing) { S.rot = (S.rot + (ang - lastPinch.a) * R2D + 720) % 360; draw(); }
+        }
+        lastPinch = { d, a: ang };
+      }
+    });
+    function end(e) {
+      const wasTap = down && down.moved < 8 && Date.now() - down.t < 600 && ptrs.size === 1;
+      const p = ptrs.get(e.pointerId) || (down && { x: down.x, y: down.y });
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) lastPinch = null;
+      if (!ptrs.size) canvas.classList.remove('dragging');
+      if (wasTap && e.type === 'pointerup' && p) { S.selected = pick(p.x, p.y); refreshInfo(); draw(); }
+      if (!ptrs.size) down = null;
+    }
+    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('wheel', e => { if (e.preventDefault) e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+
+    // ── Controls ─────────────────────────────────────────────────────────────
+    let timer = 0, last = 0;
+    function tick(ts) {
+      if (!S.playing) return;
+      const dt = last ? Math.min(ts - last, 100) : 16; last = ts;
+      const speed = +$('skSpeed').value;
+      const next = new Date(S.when.getTime() + dt / 1000 * speed * 1000);
+      S.offsetMin = clamp((next.getTime() - S.anchor) / 60000, -1440, 1440);
+      $('skOffset').value = String(Math.round(S.offsetMin / 5) * 5);
+      setWhen(next, true);
+      requestAnimationFrame(tick);
+    }
+    function play(on) {
+      S.playing = on; last = 0; S.live = false;
+      $('skPlay').textContent = on ? 'Pause' : 'Play'; $('skPlay').setAttribute('aria-pressed', String(on));
+      if (on && typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+    }
+    $('skPlay').addEventListener('click', () => play(!S.playing));
+    $('skNow').addEventListener('click', () => { play(false); S.live = true; setAnchor(Date.now()); });
+    $('skWhen').addEventListener('change', () => { const d = new Date($('skWhen').value); if (!isNaN(d)) { play(false); S.live = false; setAnchor(d.getTime()); } });
+    $('skOffset').addEventListener('input', () => { play(false); S.live = false; S.offsetMin = +$('skOffset').value; setWhen(new Date(S.anchor + S.offsetMin * 60000), true); });
+    function setLoc(lat, lon, why) {
+      if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) { $('skPlaceNote').textContent = 'Latitude must be -90 to 90 and longitude -180 to 180.'; return; }
+      S.loc = { lat, lon }; $('skLat').value = String(Math.round(lat * 1e4) / 1e4); $('skLon').value = String(Math.round(lon * 1e4) / 1e4);
+      try { store && store.setItem('octopus.sky.loc', JSON.stringify(S.loc)); } catch (e) {}
+      if (why) $('skPlaceNote').textContent = why;
+      setWhen(S.when, true);
+    }
+    const onLoc = () => setLoc(parseFloat($('skLat').value), parseFloat($('skLon').value), 'Using the latitude and longitude you typed. Kept on this device only.');
+    $('skLat').addEventListener('change', onLoc); $('skLon').addEventListener('change', onLoc);
+    $('skLocate').addEventListener('click', () => {
+      if (!navigator.geolocation) { $('skPlaceNote').textContent = 'This browser cannot give a location. Type your latitude and longitude instead.'; return; }
+      $('skPlaceNote').textContent = 'Asking your browser… allow the location prompt.';
+      navigator.geolocation.getCurrentPosition(
+        p => setLoc(p.coords.latitude, p.coords.longitude, 'Using your location. It stays in this browser.'),
+        err => { $('skPlaceNote').textContent = (err && err.code === 1 ? 'Location was refused. ' : 'Could not get a location. ') + 'Type your latitude and longitude instead.'; },
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+    });
+    function setMode(m) {
+      S.mode = m; $('skMode').textContent = m === 'dome' ? 'Look mode' : 'Whole sky';
+      if (m === 'look' && !S.pointing) { S.zoom = 1; S.alt0 = 35; S.az0 = (S.rot + 180) % 360; } else if (m === 'dome') { S.zoom = 1; }
+      draw();
+    }
+    $('skMode').addEventListener('click', () => { if (S.pointing) point(false); setMode(S.mode === 'dome' ? 'look' : 'dome'); });
+    for (const [id, key] of [['skLines', 'lines'], ['skNames', 'names'], ['skStarNames', 'starNames'], ['skGrid', 'grid']])
+      $(id).addEventListener('change', () => { S[key] = $(id).checked; draw(); });
+    $('skRed').addEventListener('change', () => {
+      S.red = $('skRed').checked;
+      const de = document.documentElement; if (de && de.classList) de.classList.toggle('sk-red', S.red);
+      draw();
+    });
+    $('skReset').addEventListener('click', () => { S.zoom = 1; S.rot = 0; S.az0 = 180; S.alt0 = 35; draw(); });
+    $('skUp').addEventListener('click', e => {
+      const b = e.target && e.target.closest && e.target.closest('button'); if (!b || !b.dataset.body) return;
+      S.selected = { kind: 'body', name: b.dataset.body }; const t = bodies.find(x => x.name === b.dataset.body);
+      if (t && t.alt > 0 && S.mode === 'look') { S.az0 = t.az; S.alt0 = clamp(t.alt, 5, 85); }
+      refreshInfo(); draw();
+    });
+
+    // ── Point the phone at the sky ───────────────────────────────────────────
+    let ori = null, smooth = null;
+    function onOrient(e) {
+      let alpha = e.alpha, beta = e.beta, gamma = e.gamma;
+      if (e.webkitCompassHeading !== undefined && e.webkitCompassHeading !== null) alpha = 360 - e.webkitCompassHeading;   // iOS: compass heading is from north, clockwise
+      if (alpha === null || alpha === undefined || beta === null || gamma === null) return;
+      const a = alpha * D2R, b = beta * D2R, g = gamma * D2R;
+      // direction the back of the phone faces, in east/north/up (W3C Z-X'-Y'' rotation)
+      const E = -Math.sin(g) * Math.cos(a) - Math.cos(g) * Math.sin(b) * Math.sin(a);
+      const N = -Math.sin(g) * Math.sin(a) + Math.cos(g) * Math.sin(b) * Math.cos(a);
+      const U = -Math.cos(g) * Math.cos(b);
+      smooth = smooth ? [lerp(smooth[0], E, 0.25), lerp(smooth[1], N, 0.25), lerp(smooth[2], U, 0.25)] : [E, N, U];
+      const n = Math.hypot(smooth[0], smooth[1], smooth[2]) || 1;
+      S.az0 = (Math.atan2(smooth[0], smooth[1]) * R2D + 360) % 360; S.alt0 = clamp(Math.asin(smooth[2] / n) * R2D, -15, 90);
+      draw();
+    }
+    // Chrome on Android sends an absolute event too; where it exists the plain one is ignored. iOS has only the plain one, with webkitCompassHeading.
+    const onOrientRel = e => { if (!('ondeviceorientationabsolute' in window)) onOrient(e); };
+    function point(on) {
+      const btn = $('skPoint');
+      if (!on) {
+        S.pointing = false; smooth = null; btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'Point at the sky';
+        window.removeEventListener && window.removeEventListener('deviceorientationabsolute', onOrient, true);
+        window.removeEventListener && window.removeEventListener('deviceorientation', onOrientRel, true);
+        return;
+      }
+      const start = () => {
+        S.pointing = true; setMode('look'); S.zoom = 1.6;
+        btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'Stop pointing';
+        $('skPointNote').textContent = 'Following your phone. Hold it up and turn slowly. If north looks wrong, wave the phone in a figure of eight to calibrate the compass.';
+        window.addEventListener('deviceorientationabsolute', onOrient, true);
+        window.addEventListener('deviceorientation', onOrientRel, true);
+      };
+      if (typeof DeviceOrientationEvent === 'undefined' && !('ondeviceorientation' in window)) { $('skPointNote').textContent = 'This device has no orientation sensor, so the map cannot follow it. Drag instead.'; return; }
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') start(); else $('skPointNote').textContent = 'Motion access was refused, so the map cannot follow the phone.'; }, () => { $('skPointNote').textContent = 'Could not ask for motion access.'; });
+      } else start();
+    }
+    $('skPoint').addEventListener('click', () => point(!S.pointing));
+
+    // ── Start ────────────────────────────────────────────────────────────────
+    $('skLat').value = String(S.loc.lat); $('skLon').value = String(S.loc.lon);
+    if (store && store.getItem && store.getItem('octopus.sky.loc')) $('skPlaceNote').textContent = 'Using the place saved on this device.';
+    try { $('skTz').textContent = 'Times are shown in your device\u2019s time zone (' + Intl.DateTimeFormat().resolvedOptions().timeZone + '), and in UTC beside each rise and set.'; } catch (e) {}
+    setAnchor(Date.now());
+    resize();
+    if (typeof setInterval === 'function') setInterval(() => { if (S.live && !S.playing && !S.pointing) { S.anchor = Date.now(); setWhen(new Date(S.anchor), true); } }, 30000);
+  })();
+  </script>
+</body>
+</html>
