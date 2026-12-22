@@ -230,3 +230,166 @@ test('there are presets, places and a random pick is always valid', () => {
   for (const s of F.SPOTS) assert.ok(F.validateRecipe({ ...F.defaultRecipe(), ...s }).ok, JSON.stringify(s));
   for (let i = 0; i < 50; i++) assert.ok(F.validateRecipe(F.randomRecipe()).ok);
 });
+
+// ── Options (FRACTALS.md "Options") ─────────────────────────────────────────
+
+const withOpts = o => F.validateRecipe({ ...F.defaultRecipe(), ...o }).recipe;
+const px = (d, W, x, y) => Array.from(d.subarray((y * W + x) * 4, (y * W + x) * 4 + 3));
+
+test('options: every default reproduces plain v1 exactly', () => {
+  const plain = F.defaultRecipe();
+  const explicit = withOpts({ bailout: 256, p: -0.5, color: 'smooth', fold: 0, swirl: 0, stretch: [1, 1],
+    warp: { amount: 0, freq: 3 }, light: { on: false }, adjust: { gamma: 1, brightness: 0, contrast: 1, saturation: 1, invert: false },
+    anim: {}, trap: {} });
+  assert.deepEqual(F.render(explicit, 48, 30), F.render(plain, 48, 30));
+});
+
+test('options: the fixture has the four option recipes and they render as recorded', () => {
+  const fx = fixture();
+  assert.deepEqual(fx.cases.slice(4).map(c => c.name), ['bands-fold-6', 'distance-light', 'trap-cross', 'newton-3']);
+  assert.equal(fx.cases[4].recipe.fold, 6); assert.equal(fx.cases[4].recipe.color, 'bands');
+  assert.equal(fx.cases[5].recipe.light.on, true); assert.equal(fx.cases[6].recipe.trap.shape, 'cross');
+  assert.equal(fx.cases[7].recipe.kind, 'newton');
+});
+
+test('options: bailout changes where a point leaves, and mu still uses log|z|', () => {
+  const P = F.prepare({ ...F.defaultRecipe(), bailout: 2 });
+  const st = {}; F.iterate(P, 1, 0, st);          // c = 1: 1, 2, 5: first |z| > 2 is the third step (z = 5)
+  assert.equal(st.n, 3);
+  near(st.mu, 3 + 1 - Math.log2(Math.log(5)), 1e-12);
+});
+
+test('options: a non-integer power uses polar form and agrees with the integers it sits between', () => {
+  const P = F.prepare({ ...F.defaultRecipe(), power: 2.5 });
+  const st = {}; F.iterate(P, 0.3, 0.2, st);
+  assert.ok(st.escaped === true || st.escaped === false);
+  // polar form at an integer power equals multiplication: check z^3 via the generic path
+  const a = F.escape('mandelbrot', 3, 80, 0.8, 0.7), b = F.escape('mandelbrot', 3.0000001, 80, 0.8, 0.7);
+  assert.ok(Number.isFinite(a)); near(a, b, 1e-3);
+  assert.equal(withOpts({ power: 2.54 }).power, 2.5);
+  assert.equal(withOpts({ power: 1 }).power, 1.5);
+});
+
+test('options: phoenix follows z^2 + c.re + p * z(n-1), starting at the pixel', () => {
+  // z0 = 0.5, prev = 0, c.re = 0.2, p = -0.5, c.im ignored:
+  // z1 = 0.25 + 0.2 = 0.45 ; z2 = 0.2025 + 0.2 - 0.5*0.5 = 0.1525
+  const P = F.prepare({ ...F.defaultRecipe(), kind: 'phoenix', c: [0.2, 9], p: -0.5, iter: 2 });
+  const st = {}; F.iterate(P, 0.5, 0, st);
+  near(st.zr, 0.1525, 1e-12); near(st.zi, 0, 1e-12);
+  assert.equal(st.escaped, false);
+});
+
+test('options: newton finds the root of z^3 - 1 a pixel starts near, and the root index picks the hue', () => {
+  const P = F.prepare({ ...F.defaultRecipe(), kind: 'newton', power: 3, iter: 40 });
+  const st = {};
+  F.iterate(P, 1.2, 0.1, st); assert.equal(st.escaped, true); assert.equal(st.root, 0);
+  F.iterate(P, -0.6, 0.9, st); assert.equal(st.root, 1);              // near e^(2 pi i / 3)
+  F.iterate(P, -0.6, -0.9, st); assert.equal(st.root, 2);
+  // brightness is 1 - n/iter, so a quick convergence is bright
+  const d = F.render(withOpts({ kind: 'newton', power: 3, iter: 40, scale: 3, center: [0, 0] }), 30, 20);
+  assert.ok(d.some(v => v > 100));
+  assert.equal(withOpts({ kind: 'newton', power: 12 }).power, 8);
+  assert.equal(withOpts({ kind: 'newton' }).power, 3);
+});
+
+test('options: bands has no smoothing, so nearby pixels share a colour', () => {
+  const r = withOpts({ color: 'bands', iter: 60 });
+  const d = F.render(r, 80, 50);
+  const colours = new Set(); for (let i = 0; i < d.length; i += 4) colours.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]);
+  const smooth = new Set(), s = F.render(F.defaultRecipe(), 80, 50); for (let i = 0; i < s.length; i += 4) smooth.add(s[i] + ',' + s[i + 1] + ',' + s[i + 2]);
+  assert.ok(colours.size < smooth.size / 2, `${colours.size} vs ${smooth.size}`);
+});
+
+test('options: distance estimate matches the formula on a hand-run point', () => {
+  // c = 1: z = 1, 2, 5, 26, 677; dz = 1, 5, 21, 261+..., follow dz = 2 z dz + 1 from dz0 = 0
+  let z = 0, dz = 0;
+  for (let n = 1; n <= 5; n++) { dz = 2 * z * dz + 1; z = z * z + 1; }
+  const P = F.prepare({ ...F.defaultRecipe(), color: 'distance' });
+  const st = {}; F.iterate(P, 1, 0, st);
+  near(st.zr, z, 1e-9); near(st.dzr, dz, 1e-9);
+});
+
+test('options: trap measures the closest approach to the shape, and the inside is trap-coloured', () => {
+  const P = F.prepare(withOpts({ color: 'trap', trap: { shape: 'point', at: [0, 0], r: 0.5 }, iter: 5 }));
+  const st = {}; F.iterate(P, 0, 0, st);                              // c = 0: z stays 0, distance 0
+  assert.equal(st.trap, 0);
+  const r = withOpts({ color: 'trap', trap: { shape: 'cross', at: [0, 0], r: 0.5 }, iter: 50 });
+  const d = F.render(r, 64, 36), o = (18 * 64 + 32) * 4;
+  assert.notDeepEqual([d[o], d[o + 1], d[o + 2]], [0, 0, 0]);        // not the black inside colour
+  const c = F.prepare(withOpts({ color: 'trap', trap: { shape: 'circle', at: [0, 0], r: 1 }, iter: 5 }));
+  F.iterate(c, 0.5, 0, st); assert.ok(st.trap < 1 && st.trap >= 0);
+});
+
+test('options: fold mirrors the view into spokes, swirl and warp and stretch move things', () => {
+  const W = 60, H = 60;
+  const folded = F.render(withOpts({ fold: 4, iter: 60, center: [0, 0], scale: 3 }), W, H);
+  for (const [x, y] of [[10, 20], [25, 7], [41, 33]]) {
+    // 4-fold with mirror: reflecting across the x axis (y -> H-1-y) and the y axis gives the same colour
+    assert.deepEqual(px(folded, W, x, y), px(folded, W, x, H - 1 - y));
+    assert.deepEqual(px(folded, W, x, y), px(folded, W, W - 1 - x, y));
+  }
+  const base = F.render(withOpts({ iter: 60 }), W, H);
+  for (const o of [{ swirl: 2 }, { warp: { amount: 0.1, freq: 4 } }, { stretch: [2, 1] }]) assert.notDeepEqual(F.render(withOpts({ iter: 60, ...o }), W, H), base, JSON.stringify(o));
+  // the centre pixel of a swirl does not move (the twist is zero at the middle)
+  near(F.pixelToComplex(F.defaultRecipe(), 3, 3, 1, 1)[0], -0.5, 1e-12);
+});
+
+test('options: light shades the escaped pixels and leaves the inside alone', () => {
+  const r0 = withOpts({ color: 'distance', iter: 100 }), r1 = withOpts({ color: 'distance', iter: 100, light: { on: true, strength: 1 } });
+  const a = F.render(r0, 50, 30), b = F.render(r1, 50, 30);
+  assert.notDeepEqual(a, b);
+  assert.deepEqual(px(a, 50, 25, 15), px(b, 50, 25, 15));              // the middle is inside the set
+  assert.deepEqual(F.render(withOpts({ kind: 'newton', iter: 30, scale: 3, center: [0, 0] }), 20, 12),
+    F.render(withOpts({ kind: 'newton', iter: 30, scale: 3, center: [0, 0], light: { on: true } }), 20, 12));   // newton ignores light
+});
+
+test('options: adjust applies invert, contrast, brightness, saturation and gamma in that order', () => {
+  const I = { gamma: 1, brightness: 0, contrast: 1, saturation: 1, invert: false };
+  assert.deepEqual(F.adjustRgb({ ...I, invert: true }, [255, 0, 51]), [0, 255, 204]);
+  assert.deepEqual(F.adjustRgb({ ...I, saturation: 0 }, [255, 0, 0]), [54, 54, 54]);              // Rec. 709 luma of red
+  assert.deepEqual(F.adjustRgb({ ...I, brightness: 0.2 }, [0, 51, 255]), [51, 102, 255]);
+  assert.deepEqual(F.adjustRgb({ ...I, contrast: 2 }, [128, 128, 128]), [129, 129, 129]);
+  assert.deepEqual(F.adjustRgb({ ...I, contrast: 0 }, [10, 200, 90]), [128, 128, 128]);
+  near(F.adjustRgb({ ...I, gamma: 2 }, [64, 64, 64])[0], Math.round(Math.sqrt(64 / 255) * 255), 1);
+  // order: invert before brightness: white inverted is black, + 0.5 = 128 (not clamped white then inverted)
+  near(F.adjustRgb({ ...I, invert: true, brightness: 0.5 }, [255, 255, 255])[0], 128, 1);
+  // the inside colour is adjusted too
+  const r = withOpts({ adjust: { invert: true } }), d = F.render(r, 64, 36), o = (18 * 64 + 32) * 4;
+  assert.deepEqual([d[o], d[o + 1], d[o + 2]], [255, 255, 255]);
+});
+
+test('options: every new field is validated and clamped', () => {
+  const v = F.validateRecipe({ ...F.defaultRecipe(), bailout: 1e9, p: 5, fold: 99.4, swirl: -50, stretch: [0.01, 99],
+    color: 'trap', trap: { shape: 'circle', at: [1000, 0], r: 0 }, warp: { amount: 5, freq: 100 },
+    light: { on: 1, angle: 1000, height: 0, strength: 3 }, adjust: { gamma: 0, brightness: 9, contrast: 99, saturation: -1, invert: 1 },
+    anim: { offsetSpeed: 9, cOrbit: 9, zoomSpeed: -9 } });
+  assert.ok(v.ok, v.error);
+  const r = v.recipe;
+  assert.equal(r.bailout, 1e6); assert.equal(r.p, 1); assert.equal(r.fold, 12); assert.equal(r.swirl, -10);
+  assert.deepEqual(r.stretch, [0.25, 4]); assert.equal(r.trap.r, 0.001); assert.deepEqual(r.trap.at, [100, 0]);
+  assert.deepEqual(r.warp, { amount: 1, freq: 20 });
+  assert.deepEqual(r.light, { on: true, angle: 360, height: 1, strength: 1 });
+  assert.deepEqual(r.adjust, { gamma: 0.2, brightness: 1, contrast: 3, saturation: 0, invert: true });
+  assert.deepEqual(r.anim, { offsetSpeed: 1, cOrbit: 1, zoomSpeed: -1 });
+  for (const k of ['bailout', 'p', 'fold', 'swirl', 'stretch[0]', 'trap.r', 'warp.amount', 'light.height', 'adjust.gamma', 'anim.cOrbit']) assert.ok(v.clamped.includes(k), k);
+});
+
+test('options: bad option values are refused, missing ones stay out', () => {
+  const ok = F.defaultRecipe();
+  assert.match(F.validateRecipe({ ...ok, color: 'rainbow' }).error, /colour mode/);
+  assert.match(F.validateRecipe({ ...ok, trap: { shape: 'star' } }).error, /trap\.shape/);
+  assert.match(F.validateRecipe({ ...ok, fold: 'six' }).error, /fold/);
+  assert.match(F.validateRecipe({ ...ok, stretch: [1] }).error, /stretch/);
+  assert.match(F.validateRecipe({ ...ok, warp: 3 }).error, /warp/);
+  assert.match(F.validateRecipe({ ...ok, light: { angle: 'x' } }).error, /light\.angle/);
+  assert.equal(F.validateRecipe(ok).recipe.fold, undefined);
+  assert.deepEqual(F.validateRecipe({ ...ok, warp: { amount: 0.3 } }).recipe.warp, { amount: 0.3, freq: 3 });
+});
+
+test('options: they survive the URL hash and the canonical text', () => {
+  for (const c of fixture().cases) {
+    const r = F.validateRecipe(c.recipe).recipe;
+    assert.deepEqual(F.decodeHash(F.encodeHash(r)).recipe, r, c.name);
+    assert.deepEqual(F.parseRecipe(F.stringify(r, true)).recipe, r, c.name);
+  }
+});

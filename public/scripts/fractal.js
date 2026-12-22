@@ -33,13 +33,28 @@
  */
 (function (global) {
 
-  const KINDS = ['mandelbrot', 'julia', 'burningship', 'tricorn'];
-  const BAILOUT2 = 65536;                       // |z| > 256
+  const KINDS = ['mandelbrot', 'julia', 'burningship', 'tricorn', 'phoenix', 'newton'];
+  const COLOR_MODES = ['smooth', 'bands', 'distance', 'trap'];
+  const TRAP_SHAPES = ['point', 'cross', 'circle'];
 
   /** [min, max] for each number a recipe carries. */
   const CLAMPS = {
     scale: [1e-13, 64], center: [-100, 100], rotate: [-360, 360], iter: [10, 5000],
-    power: [2, 8], c: [-10, 10], cycles: [0.1, 100], offset: [-10, 10], stops: [2, 32],
+    power: [1.5, 8], newtonPower: [3, 8], c: [-10, 10], cycles: [0.1, 100], offset: [-10, 10], stops: [2, 32],
+    bailout: [2, 1e6], p: [-1, 1], trapAt: [-100, 100], trapR: [0.001, 100],
+    fold: [0, 12], swirl: [-10, 10], stretch: [0.25, 4], warpAmount: [-1, 1], warpFreq: [0.5, 20],
+    lightAngle: [-360, 360], lightHeight: [1, 10], lightStrength: [0, 1],
+    gamma: [0.2, 5], brightness: [-1, 1], contrast: [0, 3], saturation: [0, 3],
+    offsetSpeed: [-1, 1], cOrbit: [0, 1], zoomSpeed: [-1, 1],
+  };
+
+  /** What an omitted option means. These reproduce plain v1 exactly. */
+  const OPTION_DEFAULTS = {
+    bailout: 256, p: -0.5, color: 'smooth', trap: { shape: 'point', at: [0, 0], r: 0.5 },
+    fold: 0, swirl: 0, stretch: [1, 1], warp: { amount: 0, freq: 3 },
+    light: { on: false, angle: 45, height: 1.5, strength: 0.6 },
+    adjust: { gamma: 1, brightness: 0, contrast: 1, saturation: 1, invert: false },
+    anim: { offsetSpeed: 0, cOrbit: 0, zoomSpeed: 0 },
   };
 
   const DEFAULT_PALETTE = {
@@ -144,53 +159,219 @@
 
   // ── The iteration ─────────────────────────────────────────────────────────
 
+  const TAU = Math.PI * 2;
+  const frac = x => x - Math.floor(x);
+  const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+  // Scratch for the complex helpers, so the hot loop allocates nothing.
+  let QR = 0, QI = 0;
+
+  /** (ar + i ai)^p into QR, QI. Integer p by repeated multiplication, otherwise polar. */
+  function cpow(ar, ai, p) {
+    if (p === 2) { QR = ar * ar - ai * ai; QI = 2 * ar * ai; return; }
+    if (Number.isInteger(p)) {
+      let pr = ar, pi = ai;
+      for (let k = 1; k < p; k++) { const t = pr * ar - pi * ai; pi = pr * ai + pi * ar; pr = t; }
+      QR = pr; QI = pi; return;
+    }
+    const r = Math.hypot(ar, ai);
+    if (r === 0) { QR = 0; QI = 0; return; }
+    const rp = Math.pow(r, p), th = Math.atan2(ai, ar) * p;
+    QR = rp * Math.cos(th); QI = rp * Math.sin(th);
+  }
+
   /**
-   * Smooth escape value mu for one point, or Infinity when the point stays inside (mu itself can be negative).
-   * kind is one of KINDS; (px, py) is the complex point; (cr, ci) only matters for julia.
+   * Everything a render needs, worked out once: recipe -> plan. Options a recipe leaves out
+   * take OPTION_DEFAULTS, which is why old recipes render exactly as before.
    */
-  function escape(kind, power, iter, px, py, cr, ci) {
-    let zr, zi;
-    if (kind === 'julia') { zr = px; zi = py; } else { zr = 0; zi = 0; cr = px; ci = py; }
-    const ship = kind === 'burningship', tri = kind === 'tricorn';
+  function prepare(recipe) {
+    const D = OPTION_DEFAULTS, R = recipe;
+    const P = {
+      kind: R.kind, power: R.power, iter: R.iter, scale: R.scale, center: R.center,
+      cr: R.c[0], ci: R.c[1], rotate: R.rotate || 0,
+      bailout: R.bailout === undefined ? D.bailout : R.bailout,
+      p: R.p === undefined ? D.p : R.p,
+      color: R.color || D.color,
+      trap: Object.assign({}, D.trap, R.trap),
+      fold: R.fold || 0, swirl: R.swirl || 0,
+      stretch: R.stretch || D.stretch,
+      warp: Object.assign({}, D.warp, R.warp),
+      light: Object.assign({}, D.light, R.light),
+      adjust: Object.assign({}, D.adjust, R.adjust),
+    };
+    P.bail2 = P.bailout * P.bailout;
+    P.stops = compilePalette(R.palette);
+    P.cycles = R.palette.cycles; P.offset = R.palette.offset;
+    P.inside = parseColor(R.inside) || [0, 0, 0];
+    P.rc = Math.cos(P.rotate * Math.PI / 180); P.rs = Math.sin(P.rotate * Math.PI / 180);
+    P.light.on = !!P.light.on && P.kind !== 'newton';
+    P.needDz = P.color === 'distance' || P.light.on;
+    P.la = P.light.angle * Math.PI / 180;
+    const a = P.adjust;
+    P.adjustOn = a.invert || a.gamma !== 1 || a.brightness !== 0 || a.contrast !== 1 || a.saturation !== 1;
+    return P;
+  }
+
+  /**
+   * Run one point. Fills `st`: escaped, n, mu, zr, zi, dzr, dzi, trap (smallest trap distance).
+   * For newton: escaped = converged, n, root.
+   */
+  function iterate(P, px, py, st) {
+    const kind = P.kind, iter = P.iter, power = P.power, bail2 = P.bail2;
+    st.escaped = false; st.n = 0; st.mu = 0; st.trap = Infinity; st.dzr = 0; st.dzi = 0; st.root = 0;
+    if (kind === 'newton') {
+      const pw = power;
+      let zr = px, zi = py;
+      for (let n = 1; n <= iter; n++) {
+        cpow(zr, zi, pw - 1);                                    // z^(p-1)
+        const q1r = QR, q1i = QI;
+        const pr = q1r * zr - q1i * zi - 1, pi = q1r * zi + q1i * zr;   // z^p - 1
+        const dr = pw * q1r, di = pw * q1i;                       // p z^(p-1)
+        const den = dr * dr + di * di;
+        if (den === 0) break;
+        const sr = (pr * dr + pi * di) / den, si = (pi * dr - pr * di) / den;
+        zr -= sr; zi -= si;
+        if (sr * sr + si * si < 1e-12) {                          // |delta z| < 1e-6
+          st.escaped = true; st.n = n;
+          let k = Math.round(Math.atan2(zi, zr) / (TAU / pw)) % pw;
+          if (k < 0) k += pw;
+          st.root = k; return;
+        }
+      }
+      return;
+    }
+    let zr, zi, cr = P.cr, ci = P.ci;
+    if (kind === 'julia' || kind === 'phoenix') { zr = px; zi = py; } else { zr = 0; zi = 0; cr = px; ci = py; }
+    const ship = kind === 'burningship', tri = kind === 'tricorn', ph = kind === 'phoenix';
+    const needDz = P.needDz, trapOn = P.color === 'trap', tp = P.trap;
+    const tshape = trapOn ? TRAP_SHAPES.indexOf(tp.shape) : 0;
+    let dzr = 0, dzi = 0, pzr = 0, pzi = 0, trap = Infinity;
     for (let n = 1; n <= iter; n++) {
       let ar = zr, ai = zi;
       if (ship) { ar = Math.abs(ar); ai = Math.abs(ai); } else if (tri) ai = -ai;
-      let pr, pi;
-      if (power === 2) { pr = ar * ar - ai * ai; pi = 2 * ar * ai; }
-      else {
-        pr = ar; pi = ai;
-        for (let k = 1; k < power; k++) { const t = pr * ar - pi * ai; pi = pr * ai + pi * ar; pr = t; }
+      if (needDz) {                                              // dz = p z^(p-1) dz + 1
+        const pw = ph ? 2 : power;
+        cpow(ar, ai, pw - 1);
+        const tr = pw * (QR * dzr - QI * dzi) + 1, ti = pw * (QR * dzi + QI * dzr);
+        dzr = tr; dzi = ti;
       }
-      zr = pr + cr; zi = pi + ci;
+      let nr, ni;
+      if (ph) { nr = ar * ar - ai * ai + cr + P.p * pzr; ni = 2 * ar * ai + P.p * pzi; pzr = zr; pzi = zi; }
+      else { cpow(ar, ai, power); nr = QR + cr; ni = QI + ci; }
+      zr = nr; zi = ni;
+      if (trapOn) {
+        let d;
+        if (tshape === 0) d = Math.hypot(zr - tp.at[0], zi - tp.at[1]);
+        else if (tshape === 1) d = Math.min(Math.abs(zr - tp.at[0]), Math.abs(zi - tp.at[1]));
+        else d = Math.abs(Math.hypot(zr - tp.at[0], zi - tp.at[1]) - tp.r);
+        if (d < trap) trap = d;
+      }
       const m = zr * zr + zi * zi;
-      if (m > BAILOUT2) return n + 1 - Math.log2(Math.log(Math.sqrt(m)));
+      if (m > bail2) {
+        st.escaped = true; st.n = n; st.zr = zr; st.zi = zi; st.dzr = dzr; st.dzi = dzi; st.trap = trap;
+        st.mu = n + 1 - Math.log2(Math.log(Math.sqrt(m)));
+        return;
+      }
     }
-    return Infinity;
+    st.trap = trap; st.zr = zr; st.zi = zi;
   }
 
-  const frac = x => x - Math.floor(x);
-
   /**
-   * Render rows [y0, y1) of the W x H image into `out` (RGBA, length W*(y1-y0)*4).
-   * Rows are independent, so a worker can draw any band in any order.
+   * Smooth escape value mu for one point, or Infinity when the point stays inside (mu itself
+   * can be negative). The v1 entry point; (cr, ci) only matters for julia.
    */
+  function escape(kind, power, iter, px, py, cr, ci) {
+    const P = prepare({ kind, power, iter, scale: 1, center: [0, 0], c: [cr || 0, ci || 0],
+      palette: DEFAULT_PALETTE, inside: '#000000' });
+    const st = {};
+    iterate(P, px, py, st);
+    return st.escaped ? st.mu : Infinity;
+  }
+
+  /** Where pixel (px, py) lands on the plane, through every shape step. Result in PX, PY. */
+  let PX = 0, PY = 0;
+  function shapePoint(P, W, H, px, py) {
+    let x = (px + 0.5 - W / 2) / H * P.scale;
+    let y = (H / 2 - py - 0.5) / H * P.scale;
+    x *= P.stretch[0]; y *= P.stretch[1];
+    let t = x * P.rc - y * P.rs; y = x * P.rs + y * P.rc; x = t;
+    if (P.fold > 0) {
+      const slice = TAU / P.fold, r = Math.hypot(x, y);
+      let a = Math.atan2(y, x) % slice;
+      if (a < 0) a += slice;
+      if (a > slice / 2) a = slice - a;
+      x = r * Math.cos(a); y = r * Math.sin(a);
+    }
+    if (P.swirl !== 0) {
+      const a = P.swirl * Math.hypot(x, y) / P.scale, cs = Math.cos(a), sn = Math.sin(a);
+      t = x * cs - y * sn; y = x * sn + y * cs; x = t;
+    }
+    if (P.warp.amount !== 0) {
+      x += P.warp.amount * P.scale * Math.sin(P.warp.freq * y / P.scale);
+      y += P.warp.amount * P.scale * Math.sin(P.warp.freq * x / P.scale);
+    }
+    PX = x + P.center[0]; PY = y + P.center[1];
+  }
+
+  /** invert, contrast, brightness, saturation, gamma; rgb in 0..255 in and out. */
+  function adjustRgb(a, c) {
+    let r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    if (a.invert) { r = 1 - r; g = 1 - g; b = 1 - b; }
+    r = clamp01((r - 0.5) * a.contrast + 0.5); g = clamp01((g - 0.5) * a.contrast + 0.5); b = clamp01((b - 0.5) * a.contrast + 0.5);
+    r = clamp01(r + a.brightness); g = clamp01(g + a.brightness); b = clamp01(b + a.brightness);
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    r = clamp01(y + (r - y) * a.saturation); g = clamp01(y + (g - y) * a.saturation); b = clamp01(y + (b - y) * a.saturation);
+    const ig = 1 / a.gamma;
+    c[0] = Math.round(Math.pow(r, ig) * 255); c[1] = Math.round(Math.pow(g, ig) * 255); c[2] = Math.round(Math.pow(b, ig) * 255);
+    return c;
+  }
+
+  /** Render rows [y0, y1) of the W x H image into `out` (RGBA, length W*(y1-y0)*4). */
   function renderRows(recipe, W, H, y0, y1, out) {
-    const stops = compilePalette(recipe.palette);
-    const inside = parseColor(recipe.inside) || [0, 0, 0];
-    const { kind, power, iter } = recipe;
-    const k = recipe.palette.cycles * 10 / iter, off = recipe.palette.offset;
-    const [cs, sn] = rot(recipe);
-    const [cx, cy] = recipe.center, [jr, ji] = recipe.c;
-    const rgb = [0, 0, 0];
+    const P = prepare(recipe);
+    const st = {}, rgb = [0, 0, 0], mode = P.color;
     let o = 0;
     for (let py = y0; py < y1; py++) {
-      const y = (H / 2 - py - 0.5) / H * recipe.scale;
       for (let px = 0; px < W; px++) {
-        const x = (px + 0.5 - W / 2) / H * recipe.scale;
-        const mu = escape(kind, power, iter, cx + x * cs - y * sn, cy + x * sn + y * cs, jr, ji);
-        let c;
-        if (mu === Infinity) c = inside;
-        else c = paletteAt(stops, frac(mu * k + off), rgb);
+        shapePoint(P, W, H, px, py);
+        iterate(P, PX, PY, st);
+        let c = rgb;
+        if (P.kind === 'newton') {
+          if (!st.escaped) { c = P.inside; }
+          else {
+            paletteAt(P.stops, frac(st.root / P.power), rgb);
+            const br = 1 - st.n / P.iter;
+            rgb[0] = Math.round(rgb[0] * br); rgb[1] = Math.round(rgb[1] * br); rgb[2] = Math.round(rgb[2] * br);
+          }
+        } else {
+          let t = null;
+          if (!st.escaped && mode !== 'trap') c = P.inside;
+          else if (!st.escaped) t = frac(st.trap / P.trap.r * P.cycles + P.offset);
+          else if (mode === 'smooth') t = frac(st.mu / P.iter * P.cycles * 10 + P.offset);
+          else if (mode === 'bands') t = frac(st.n / P.iter * P.cycles * 10 + P.offset);
+          else if (mode === 'trap') t = frac(st.trap / P.trap.r * P.cycles + P.offset);
+          else {                                                  // distance
+            const az = Math.hypot(st.zr, st.zi), adz = Math.hypot(st.dzr, st.dzi);
+            const d = az * Math.log(az) / adz;
+            let g = -Math.log10(d / P.scale) / 4;
+            g = g >= 0 ? (g > 1 ? 1 : g) : 0;                    // also catches NaN
+            t = frac(g * P.cycles + P.offset);
+          }
+          if (t !== null) {
+            paletteAt(P.stops, t, rgb);
+            if (P.light.on && st.escaped) {
+              const dd = st.dzr * st.dzr + st.dzi * st.dzi;
+              let ur = (st.zr * st.dzr + st.zi * st.dzi) / dd, ui = (st.zi * st.dzr - st.zr * st.dzi) / dd;
+              const ul = Math.hypot(ur, ui);
+              let shade = 0;
+              if (ul > 0 && dd > 0) { ur /= ul; ui /= ul; shade = (ur * Math.cos(P.la) + ui * Math.sin(P.la) + P.light.height) / (1 + P.light.height); }
+              else shade = 1;
+              const k = 1 - P.light.strength + P.light.strength * shade;
+              rgb[0] = Math.round(rgb[0] * k); rgb[1] = Math.round(rgb[1] * k); rgb[2] = Math.round(rgb[2] * k);
+            }
+          }
+        }
+        if (P.adjustOn) { if (c === P.inside) { c = rgb; c[0] = P.inside[0]; c[1] = P.inside[1]; c[2] = P.inside[2]; } adjustRgb(P.adjust, c); }
         out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
         o += 4;
       }
@@ -208,47 +389,49 @@
   const fail = error => ({ ok: false, error });
   const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
   /**
    * Check and clean an untrusted recipe object. Returns { ok: true, recipe } with every
    * number clamped (and `clamped` naming what was moved), or { ok: false, error }.
+   * An option the input leaves out stays out of the result (its default applies).
    */
   function validateRecipe(input) {
-    if (!input || typeof input !== 'object' || Array.isArray(input)) return fail('A recipe is a JSON object.');
+    if (!isObj(input)) return fail('A recipe is a JSON object.');
     if (input.v !== 1) return fail(`Unsupported recipe version ${JSON.stringify(input.v)}; this reads version 1.`);
     if (!KINDS.includes(input.kind)) return fail(`Unknown kind ${JSON.stringify(input.kind)}; use one of ${KINDS.join(', ')}.`);
     const d = defaultRecipe();
     const clamped = [];
-    const num = (name, v, range, int) => {
-      if (int) v = Math.round(v);
+    const num = (name, v, range, step) => {
+      if (step) v = Math.round(v / step) * step, v = Math.round(v * 1e6) / 1e6;
       const c = clampTo(v, range);
       if (c !== v) clamped.push(name);
       return c;
     };
-    const pair = (name, v, range, def) => {
-      if (v === undefined) return def.slice();
+    const pair = (name, v, range) => {
       if (!Array.isArray(v) || v.length !== 2 || !v.every(isNum)) return null;
       return v.map((x, i) => num(`${name}[${i}]`, x, range));
     };
-
-    const center = input.center === undefined ? null : pair('center', input.center, CLAMPS.center, null);
-    if (!center) return fail('"center" must be two numbers, [re, im].');
-    if (!isNum(input.scale)) return fail('"scale" must be a number.');
-    const c = pair('c', input.c, CLAMPS.c, d.c);
-    if (!c) return fail('"c" must be two numbers, [re, im].');
-
-    const opt = (name, v, def, range, int) => {
+    const opt = (name, v, def, range, step) => {
       if (v === undefined) return def;
       if (!isNum(v)) return null;
-      return num(name, v, range, int);
+      return num(name, v, range, step);
     };
+
+    const center = input.center === undefined ? null : pair('center', input.center, CLAMPS.center);
+    if (!center) return fail('"center" must be two numbers, [re, im].');
+    if (!isNum(input.scale)) return fail('"scale" must be a number.');
+    const c = input.c === undefined ? d.c.slice() : pair('c', input.c, CLAMPS.c);
+    if (!c) return fail('"c" must be two numbers, [re, im].');
+
     const rotate = opt('rotate', input.rotate, 0, CLAMPS.rotate);
-    const iter = opt('iter', input.iter, d.iter, CLAMPS.iter, true);
-    const power = opt('power', input.power, 2, CLAMPS.power, true);
+    const iter = opt('iter', input.iter, d.iter, CLAMPS.iter, 1);
+    let power = opt('power', input.power, 2, input.kind === 'newton' ? CLAMPS.newtonPower : CLAMPS.power, input.kind === 'newton' ? 1 : 0.1);
+    if (input.kind === 'newton' && input.power === undefined) power = 3;
     if (rotate === null || iter === null || power === null) return fail('"rotate", "iter" and "power" must be numbers.');
 
     const p = input.palette === undefined ? clone(DEFAULT_PALETTE) : input.palette;
-    if (!p || typeof p !== 'object' || !Array.isArray(p.stops)) return fail('"palette.stops" must be a list of [position, "#rrggbb"].');
+    if (!isObj(p) || !Array.isArray(p.stops)) return fail('"palette.stops" must be a list of [position, "#rrggbb"].');
     if (p.stops.length < CLAMPS.stops[0] || p.stops.length > CLAMPS.stops[1])
       return fail(`A palette needs ${CLAMPS.stops[0]} to ${CLAMPS.stops[1]} stops, not ${p.stops.length}.`);
     const stops = [];
@@ -268,11 +451,63 @@
       if (!rgb) return fail('"inside" must be a colour like "#000000".');
       inside = toHex(rgb);
     }
-    const scale = num('scale', input.scale, CLAMPS.scale);
-    return {
-      ok: true, clamped,
-      recipe: { v: 1, kind: input.kind, center, scale, rotate, iter, c, power, palette: { stops, cycles, offset }, inside },
+    const recipe = {
+      v: 1, kind: input.kind, center, scale: num('scale', input.scale, CLAMPS.scale), rotate, iter, c, power,
+      palette: { stops, cycles, offset }, inside,
     };
+
+    // ── options (each optional) ──
+    const D = OPTION_DEFAULTS;
+    const numbers = [['bailout', 'bailout'], ['p', 'p'], ['fold', 'fold', 1], ['swirl', 'swirl']];
+    for (const [key, cl, step] of numbers) {
+      if (input[key] === undefined) continue;
+      const v = opt(key, input[key], D[key], CLAMPS[cl], step);
+      if (v === null) return fail(`"${key}" must be a number.`);
+      recipe[key] = v;
+    }
+    if (input.color !== undefined) {
+      if (!COLOR_MODES.includes(input.color)) return fail(`Unknown colour mode ${JSON.stringify(input.color)}; use one of ${COLOR_MODES.join(', ')}.`);
+      recipe.color = input.color;
+    }
+    if (input.stretch !== undefined) {
+      const s = pair('stretch', input.stretch, CLAMPS.stretch);
+      if (!s) return fail('"stretch" must be two numbers.');
+      recipe.stretch = s;
+    }
+    // A group: every field optional, the whole thing an object.
+    const group = (key, fields) => {
+      if (input[key] === undefined) return null;
+      if (!isObj(input[key])) return fail(`"${key}" must be an object.`);
+      const out = {};
+      for (const [f, kind, range, step] of fields) {
+        const raw = input[key][f];
+        if (kind === 'bool') { out[f] = raw === undefined ? D[key][f] : !!raw; continue; }
+        if (kind === 'enum') {
+          if (raw !== undefined && !range.includes(raw)) return fail(`"${key}.${f}" must be one of ${range.join(', ')}.`);
+          out[f] = raw === undefined ? D[key][f] : raw; continue;
+        }
+        if (kind === 'pair') {
+          if (raw === undefined) { out[f] = D[key][f].slice(); continue; }
+          const pr = pair(`${key}.${f}`, raw, range);
+          if (!pr) return fail(`"${key}.${f}" must be two numbers.`);
+          out[f] = pr; continue;
+        }
+        const v = opt(`${key}.${f}`, raw, D[key][f], range, step);
+        if (v === null) return fail(`"${key}.${f}" must be a number.`);
+        out[f] = v;
+      }
+      recipe[key] = out; return null;
+    };
+    const groups = [
+      ['trap', [['shape', 'enum', TRAP_SHAPES], ['at', 'pair', CLAMPS.trapAt], ['r', 'num', CLAMPS.trapR]]],
+      ['warp', [['amount', 'num', CLAMPS.warpAmount], ['freq', 'num', CLAMPS.warpFreq]]],
+      ['light', [['on', 'bool'], ['angle', 'num', CLAMPS.lightAngle], ['height', 'num', CLAMPS.lightHeight], ['strength', 'num', CLAMPS.lightStrength]]],
+      ['adjust', [['gamma', 'num', CLAMPS.gamma], ['brightness', 'num', CLAMPS.brightness], ['contrast', 'num', CLAMPS.contrast],
+                  ['saturation', 'num', CLAMPS.saturation], ['invert', 'bool']]],
+      ['anim', [['offsetSpeed', 'num', CLAMPS.offsetSpeed], ['cOrbit', 'num', CLAMPS.cOrbit], ['zoomSpeed', 'num', CLAMPS.zoomSpeed]]],
+    ];
+    for (const [key, fields] of groups) { const e = group(key, fields); if (e) return e; }
+    return { ok: true, clamped, recipe };
   }
 
   /** Text (pasted JSON) -> validateRecipe's answer. */
@@ -282,6 +517,8 @@
     return validateRecipe(obj);
   }
 
+  const OPTION_ORDER = ['bailout', 'p', 'color', 'trap', 'fold', 'swirl', 'stretch', 'warp', 'light', 'adjust', 'anim'];
+
   /** Canonical JSON: fixed key order, so the same recipe always gives the same text. */
   function stringify(recipe, pretty) {
     const r = recipe;
@@ -290,6 +527,7 @@
       c: r.c, power: r.power, palette: { stops: r.palette.stops, cycles: r.palette.cycles, offset: r.palette.offset },
       inside: r.inside,
     };
+    for (const k of OPTION_ORDER) if (r[k] !== undefined) o[k] = r[k];
     return pretty ? JSON.stringify(o, null, 2) : JSON.stringify(o);
   }
 
@@ -379,9 +617,9 @@
   }
 
   const API = {
-    KINDS, CLAMPS, BAILOUT2, DEFAULT_PALETTE, PALETTES, SPOTS,
+    KINDS, COLOR_MODES, TRAP_SHAPES, CLAMPS, OPTION_DEFAULTS, DEFAULT_PALETTE, PALETTES, SPOTS,
     defaultRecipe, randomRecipe, parseColor, toHex, compilePalette, paletteAt, paletteColor,
-    pixelToComplex, pan, zoomAt, escape, renderRows, render,
+    pixelToComplex, pan, zoomAt, prepare, iterate, escape, adjustRgb, renderRows, render,
     validateRecipe, parseRecipe, stringify, encodeHash, decodeHash,
   };
   if (typeof module === 'object' && module.exports) module.exports = API;
