@@ -107,25 +107,29 @@
   /** Every body above, in one call. */
   function bodies(date, loc) { return BODIES.map(n => body(n, date, loc)); }
 
+  // Rise, then the transit after it, then the set after that: one coherent sequence, so a Moon that rose
+  // yesterday afternoon is not shown with a set from before its rise. With no rise in the window (a body that
+  // stays up, or never comes up) the transit and set are searched from the start instead.
+  function sequence(b, ob, t) {
+    const r = AE.SearchRiseSet(b, ob, +1, t, 1);
+    const from = r ? r.date : t;
+    const s = AE.SearchRiseSet(b, ob, -1, from, 1), h = AE.SearchHourAngle(b, ob, 0, from, +1);
+    return { rise: r ? r.date : null, transit: h.time.date, set: s ? s.date : null, transitAlt: h.hor.altitude };
+  }
+
   /**
-   * Rise, transit and set of a Sun/Moon/planet within the 24 hours after `date`'s start search point.
-   * Returns { rise, transit, set } as Dates or null (the body does not rise or set in that window), plus
-   * `transitAlt`. The search starts at `date`, so pass local midnight for "today".
+   * Rise, transit and set of a Sun/Moon/planet, as Dates or null, plus `transitAlt` in degrees. The rise is the
+   * first one after `date` (pass local midnight for "today"); the transit and the set follow it.
    */
   function riseSet(name, date, loc) {
-    const t = asDate(date), ob = observer(loc), b = AE.Body[name];
-    const r = AE.SearchRiseSet(b, ob, +1, t, 1), s = AE.SearchRiseSet(b, ob, -1, t, 1);
-    const h = AE.SearchHourAngle(b, ob, 0, t, +1);
-    return { rise: r ? r.date : null, transit: h.time.date, set: s ? s.date : null, transitAlt: h.hor.altitude };
+    if (!AE.Body[name]) throw new Error('Unknown body ' + name);
+    return sequence(AE.Body[name], observer(loc), asDate(date));
   }
 
   /** The same for a fixed star given by J2000 RA (degrees) and Dec; uses one of the engine's star slots. */
   function starRiseSet(ra, dec, date, loc) {
-    const t = asDate(date), ob = observer(loc);
     AE.DefineStar(AE.Body.Star8, ra / 15, dec, 1000);
-    const r = AE.SearchRiseSet(AE.Body.Star8, ob, +1, t, 1), s = AE.SearchRiseSet(AE.Body.Star8, ob, -1, t, 1);
-    const h = AE.SearchHourAngle(AE.Body.Star8, ob, 0, t, +1);
-    return { rise: r ? r.date : null, transit: h.time.date, set: s ? s.date : null, transitAlt: h.hor.altitude };
+    return sequence(AE.Body.Star8, observer(loc), asDate(date));
   }
 
   /** Sun altitude in degrees (no refraction): drives the twilight shading. */
@@ -156,6 +160,9 @@
     return { marEquinox: s.mar_equinox.date, junSolstice: s.jun_solstice.date, sepEquinox: s.sep_equinox.date, decSolstice: s.dec_solstice.date };
   }
 
+  /** The IAU constellation containing a J2000 RA (degrees) / Dec point: { symbol, name }. */
+  function constellationOf(ra, dec) { const c = AE.Constellation(ra / 15, dec); return { symbol: c.symbol, name: c.name }; }
+
   /** Great-circle separation in degrees between two alt/az (or ra/dec) points. */
   function separation(a1, b1, a2, b2) {
     const x = Math.sin(b1 * D2R) * Math.sin(b2 * D2R) + Math.cos(b1 * D2R) * Math.cos(b2 * D2R) * Math.cos((a1 - a2) * D2R);
@@ -163,7 +170,7 @@
   }
 
   const API = { BODIES, lst, equToHor, horToEqu, precession, precess, project, body, bodies, riseSet, starRiseSet,
-                sunAltitude, twilight, moonPhase, nextMoonPhase, seasons, separation, engine: AE };
+                sunAltitude, twilight, moonPhase, nextMoonPhase, seasons, separation, constellationOf, engine: AE };
 
   if (typeof module === 'object' && module.exports) module.exports = API;
   global.Astro = API;

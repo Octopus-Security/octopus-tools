@@ -154,3 +154,26 @@ test('a body that does not set says so with null, not a wrong time', () => {
   const r = A.riseSet('Sun', new Date('2026-06-21T00:00:00Z'), { lat: 78.2, lon: 15.6 });   // Svalbard, midnight sun
   assert.equal(r.set, null);
 });
+
+test('the constellation lookup names the right constellations', () => {
+  assert.equal(A.constellationOf(101.287, -16.716).symbol, 'CMa');   // Sirius
+  assert.equal(A.constellationOf(37.95, 89.26).symbol, 'UMi');       // Polaris
+  assert.equal(A.constellationOf(88.79, 7.41).name, 'Orion');        // Betelgeuse
+});
+
+test('the vendored engine is the published build with its licence, and the data credits its sources', () => {
+  const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+  const dir = path.join(__dirname, '..', 'public', 'vendor', 'astronomy-engine');
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'astronomy.browser.min.js'))).digest('hex');
+  assert.equal(sha, 'd1b3ab4b86aa409f78c0f0d95162a847496cba7e938eb6f4712cf9c1c45f4a2e');   // astronomy-engine 2.1.19
+  assert.match(fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8'), /MIT License[\s\S]*Don Cross/);
+  const data = require('../public/scripts/sky-data.js');
+  assert.match(data.credit, /d3-celestial/);
+  assert.ok(data.constellations.length >= 80);
+  for (const c of data.constellations) for (const seg of c.lines) for (const [ra, dec] of seg) assert.ok(ra >= 0 && ra < 360 && dec >= -90 && dec <= 90, c.id);
+  // the hand-entered bright stars: Sirius is where Sirius is, and Betelgeuse is red, Rigel blue
+  const by = n => data.stars.find(s => s[4] === n);
+  within(by('Sirius')[0], 101.29, 0.4, 'Sirius RA'); within(by('Sirius')[1], -16.72, 0.4, 'Sirius Dec'); within(by('Sirius')[2], -1.46, 0.01, 'Sirius mag');
+  assert.ok(by('Betelgeuse')[3] > 1.5 && by('Rigel')[3] < 0.2);
+  assert.ok(data.stars.filter(s => s[4]).length >= 85, 'named stars');
+});
