@@ -1,0 +1,275 @@
+{
+ "_about": "Contract fixture for fractal recipe v1 (octopus-vault/FRACTALS.md). Rendered at size by octopus-tools public/scripts/fractal.js; the rgb values ARE the contract, within +-2 per channel. Do not regenerate to make a test pass.",
+ "size": [
+  64,
+  36
+ ],
+ "pixels": [
+  [
+   0,
+   0
+  ],
+  [
+   32,
+   18
+  ],
+  [
+   63,
+   35
+  ]
+ ],
+ "cases": [
+  {
+   "name": "mandelbrot-default",
+   "recipe": {
+    "v": 1,
+    "kind": "mandelbrot",
+    "center": [
+     -0.5,
+     0
+    ],
+    "scale": 2.6,
+    "rotate": 0,
+    "iter": 200,
+    "c": [
+     -0.8,
+     0.156
+    ],
+    "power": 2,
+    "palette": {
+     "stops": [
+      [
+       0,
+       "#000764"
+      ],
+      [
+       0.16,
+       "#206bcb"
+      ],
+      [
+       0.42,
+       "#edffff"
+      ],
+      [
+       0.64,
+       "#ffaa00"
+      ],
+      [
+       0.86,
+       "#000200"
+      ]
+     ],
+     "cycles": 1,
+     "offset": 0
+    },
+    "inside": "#000000"
+   },
+   "rgb": [
+    [
+     21,
+     72,
+     167
+    ],
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     21,
+     72,
+     167
+    ]
+   ]
+  },
+  {
+   "name": "julia",
+   "recipe": {
+    "v": 1,
+    "kind": "julia",
+    "center": [
+     0,
+     0
+    ],
+    "scale": 3,
+    "rotate": 0,
+    "iter": 300,
+    "c": [
+     -0.8,
+     0.156
+    ],
+    "power": 2,
+    "palette": {
+     "stops": [
+      [
+       0,
+       "#000764"
+      ],
+      [
+       0.16,
+       "#206bcb"
+      ],
+      [
+       0.42,
+       "#edffff"
+      ],
+      [
+       0.64,
+       "#ffaa00"
+      ],
+      [
+       0.86,
+       "#000200"
+      ]
+     ],
+     "cycles": 1,
+     "offset": 0
+    },
+    "inside": "#000000"
+   },
+   "rgb": [
+    [
+     6,
+     26,
+     119
+    ],
+    [
+     140,
+     185,
+     230
+    ],
+    [
+     6,
+     26,
+     119
+    ]
+   ]
+  },
+  {
+   "name": "burning-ship",
+   "recipe": {
+    "v": 1,
+    "kind": "burningship",
+    "center": [
+     -1.7443,
+     -0.0173
+    ],
+    "scale": 0.06,
+    "rotate": 0,
+    "iter": 300,
+    "c": [
+     -0.8,
+     0.156
+    ],
+    "power": 2,
+    "palette": {
+     "stops": [
+      [
+       0,
+       "#000764"
+      ],
+      [
+       0.16,
+       "#206bcb"
+      ],
+      [
+       0.42,
+       "#edffff"
+      ],
+      [
+       0.64,
+       "#ffaa00"
+      ],
+      [
+       0.86,
+       "#000200"
+      ]
+     ],
+     "cycles": 1,
+     "offset": 0
+    },
+    "inside": "#000000"
+   },
+   "rgb": [
+    [
+     124,
+     173,
+     226
+    ],
+    [
+     24,
+     82,
+     177
+    ],
+    [
+     152,
+     193,
+     233
+    ]
+   ]
+  },
+  {
+   "name": "mandelbrot-power-3",
+   "recipe": {
+    "v": 1,
+    "kind": "mandelbrot",
+    "center": [
+     -0.6,
+     0.5
+    ],
+    "scale": 1.6,
+    "rotate": 0,
+    "iter": 150,
+    "c": [
+     -0.8,
+     0.156
+    ],
+    "power": 3,
+    "palette": {
+     "stops": [
+      [
+       0,
+       "#000764"
+      ],
+      [
+       0.16,
+       "#206bcb"
+      ],
+      [
+       0.42,
+       "#edffff"
+      ],
+      [
+       0.64,
+       "#ffaa00"
+      ],
+      [
+       0.86,
+       "#000200"
+      ]
+     ],
+     "cycles": 1,
+     "offset": 0
+    },
+    "inside": "#000000"
+   },
+   "rgb": [
+    [
+     13,
+     48,
+     143
+    ],
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     53,
+     122,
+     208
+    ]
+   ]
+  }
+ ]
+}
