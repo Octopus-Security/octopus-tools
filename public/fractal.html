@@ -53,6 +53,16 @@
     .fx-stop { display: grid; grid-template-columns: 52px minmax(0, 1fr) 70px 44px; gap: 8px; align-items: center; margin-top: 8px; }
     .fx-stop input[type=color] { width: 52px; height: 44px; padding: 2px; background: var(--bg-3); border: 1px solid var(--border); border-radius: var(--radius); }
     .fx-stop input[type=range] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+    /* Leaves a path to scroll on (octopus-kit layout rule 19): sliders sit on the left, the typed box in the path. */
+    @media (max-width: 640px), (pointer: coarse) {
+      .fx-row, .fx-stop { grid-template-columns: minmax(0, 58%) minmax(0, 1fr) 44px; }
+      .fx-row > label { grid-column: 1 / -1; }
+      .fx-row > .t-input { grid-column: 2 / -1; }
+      .fx-stop input[type=color] { grid-area: 1 / 1; }
+      .fx-stop input[type=range] { grid-area: 2 / 1; }
+      .fx-stop .t-input { grid-area: 2 / 2; }
+      .fx-stop .t-btn { grid-area: 2 / 3; }
+    }
     .fx-stop .t-input { flex: none; width: 100%; padding: 8px; }
     .fx-stop .t-btn { padding: 0; min-width: 44px; }
     .fx-colorrow { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
@@ -60,6 +70,8 @@
     .fx-check { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-top: 8px; font-size: 0.9rem; }
     .fx-check input { width: 24px; height: 24px; accent-color: var(--accent); }
     .fx-mini { position: relative; margin-top: 10px; height: 170px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #000; }
+    /* The small map is dragged, so it leaves the same path. */
+    @media (max-width: 640px), (pointer: coarse) { .fx-mini { width: calc(100% - 3.5rem); } }
     #fxMini { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
     #fxMark { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; }
     #fxText { width: 100%; min-height: 120px; }

@@ -35,6 +35,8 @@
     .cidr-input.error { border-color: #e5533d; }
 
     input[type="range"] { flex: 1 1 200px; accent-color: var(--accent); }
+    /* Leaves a path to scroll on (octopus-kit layout rule 19). */
+    @media (max-width: 640px), (pointer: coarse) { input[type="range"] { flex: 0 0 58%; margin-right: 40%; min-width: 0; min-height: 44px; } }
     select, input[type="number"] {
       background: var(--bg-3); border: 1px solid var(--border); color: var(--text);
       border-radius: 6px; padding: 9px 8px; font-size: 0.9rem; font-family: inherit;
