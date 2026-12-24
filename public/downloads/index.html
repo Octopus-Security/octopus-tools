@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Downloads · Octopus Tools</title>
+  <link rel="stylesheet" href="/styles/main.css?v=aede35c6" />
+  <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
+  <meta name="robots" content="noindex" />
+  <style>
+    main { max-width: 720px; margin: 24px auto 64px; padding: 0 20px; }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    h2 { font-size: 1.2rem; margin: 0 0 4px; }
+    .lead, .about { color: var(--text-muted); line-height: 1.5; }
+    .card { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin: 16px 0; }
+    .file { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; overflow-wrap: anywhere; }
+    .button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; cursor: pointer; text-decoration: none; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; padding: 10px 0; }
+    ol { line-height: 1.7; padding-left: 1.4em; }
+    code { overflow-wrap: anywhere; font-size: 0.85em; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="/" class="brand">🐙 Octopus Tools</a>
+      <nav>
+        <a href="/" class="nav-link">Home</a>
+        <a href="/downloads/" class="nav-link active">Downloads</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <h1>Downloads</h1>
+    <p class="lead" id="lead" role="status">Checking your account…</p>
+    <p id="signin" class="hidden"><a class="button" id="signin-link" href="https://auth.octopustechnology.net/login">Sign in</a></p>
+    <p id="retry" class="hidden"><button type="button" class="button" id="retry-button">Try again</button></p>
+    <div id="apps"></div>
+  </main>
+  <script>
+    // Files and lists live in the hub, never in this public repo. The hub checks the list again
+    // on every download, so this page only shows what it is told.
+    const API = 'https://chat.octopustechnology.net';
+    const STEPS = {
+      keyboard: ['Open this page on your Android phone.', 'Download the file that ends in .apk.', 'Open it. If Android asks, allow installs from your browser.', 'Tap Install.', 'Open Octopus Keyboard.', 'Follow the Setup steps on the screen.', 'For speech to text: download the voice file too.', 'In the app, open Voice.', 'Tap Import a model file.', 'Pick the voice file.'],
+      router: ['Download the file.', 'Open a terminal.', 'Unpack it: tar xzf ~/Downloads/octopus-router.tar.gz -C ~', 'Go into it: cd ~/octopus-router', 'Install it: ./install.sh', 'Read docs/TEAM-GUIDE.md for the rest.'],
+      cephaloscan: ['Download the file.', 'Open a terminal.', 'Unpack it: tar xzf ~/Downloads/cephaloscan-light.tar.gz -C ~', 'Go into it: cd ~/cephaloscan', 'Read START-HERE.md. It has the install steps.'],
+      'cephaloscan-full': ['Download the file.', 'Open a terminal.', 'Unpack it: tar xzf ~/Downloads/cephaloscan-full.tar.gz -C ~', 'Go into it: cd ~/cephaloscan', 'Read START-HERE.md. It has the install steps.'],
+      tools: ['Download the file.', 'Unpack it.', 'Read README.md. It has the install steps.'],
+    };
+    const $ = id => document.getElementById(id);
+    $('signin-link').href = 'https://auth.octopustechnology.net/login?redirect=' + encodeURIComponent(location.origin + location.pathname);
+
+    function el(tag, text, cls) {
+      const n = document.createElement(tag);
+      if (text) n.textContent = text;
+      if (cls) n.className = cls;
+      return n;
+    }
+    function size(bytes) {
+      return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
+    }
+    function fileRow(app, f) {
+      const box = el('div', '', 'file');
+      box.append(el('p', f.name + ' (' + size(f.size) + ')'));
+      if (f.note) box.append(el('p', f.note, 'about'));
+      const a = el('a', 'Download', 'button');
+      a.href = API + '/api/downloads/' + encodeURIComponent(app.id) + '/' + encodeURIComponent(f.id);
+      a.setAttribute('aria-label', 'Download ' + f.name);
+      const more = el('details');
+      const sum = el('p', 'SHA-256: ');
+      sum.append(el('code', f.sha256));
+      more.append(el('summary', 'Check the file'), sum, el('p', 'Added ' + new Date(f.added).toLocaleDateString(), 'about'));
+      box.append(a, more);
+      return box;
+    }
+    function appCard(app) {
+      const box = el('section', '', 'card');
+      box.append(el('h2', app.icon + ' ' + app.name), el('p', app.about, 'about'));
+      if (!app.files.length) { box.append(el('p', 'Nothing here yet. Check back later.')); return box; }
+      app.files.forEach(f => box.append(fileRow(app, f)));
+      if (STEPS[app.id]) {
+        const how = el('details');
+        const list = el('ol');
+        STEPS[app.id].forEach(s => list.append(el('li', s)));
+        how.append(el('summary', 'How to install'), list);
+        box.append(how);
+      }
+      return box;
+    }
+    async function load() {
+      let status = 0, data = {};
+      try {
+        const res = await fetch(API + '/api/downloads', { credentials: 'include' });
+        status = res.status;
+        data = await res.json();
+      } catch (e) { /* status says enough */ }
+      const ok = status === 200 && Array.isArray(data.apps);
+      $('signin').classList.toggle('hidden', status !== 401);
+      $('retry').classList.toggle('hidden', ok || status === 401);
+      $('apps').replaceChildren();
+      if (status === 401) { $('lead').textContent = 'Sign in to see the apps shared with you.'; return; }
+      if (!ok) { $('lead').textContent = data.error || 'Could not reach the downloads. Try again in a minute.'; return; }
+      $('lead').textContent = data.apps.length
+        ? 'Signed in as ' + data.user + '. These apps are shared with you.'
+        : 'Signed in as ' + data.user + '. No apps are shared with you yet. Ask the owner to add you.';
+      data.apps.forEach(a => $('apps').append(appCard(a)));
+    }
+    $('retry-button').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

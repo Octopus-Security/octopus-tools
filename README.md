@@ -48,6 +48,10 @@ npm run check     # fail if any stamp is stale (pre-push gate)
 - **Stars are a stop-gap.** The Yale Bright Star Catalogue's licence cannot be verified (HEASARC says so on its page) and Hipparcos is non-commercial, so `sky-data.js` holds about 90 hand-entered bright stars plus the corners of the constellation figures at a placeholder magnitude (flagged `est`, shown as "an estimate"). Details and the full-catalogue path are in the header of `tools/build-sky-data.mjs`.
 - Not modelled: proper motion, refraction (for the dome), parallax of stars.
 
+## Downloads
+
+`public/downloads/index.html` is a shell. The files, the sign-in check and the list of who may have which app are in the hub, which checks the list again on every download; nothing here decides access. **Never put an app file in this repo** (`test/downloads-page.test.js` refuses one). Install steps per app are the `STEPS` table in the page. A copy of this site run by someone else shows the sign-in message there.
+
 ## Adding things
 
 - **Sky data or a sky object.** Constellations and stars come only from `node tools/build-sky-data.mjs --d3 <d3-celestial/data>`; do not edit `sky-data.js`. Maths goes in `astro.js` with a test in `test/astro.test.js` against a published value; drawing and tapping are in `sky.html` (`paint`, `pick`, `refreshInfo`).
