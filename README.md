@@ -17,6 +17,150 @@ npm run stamp     # rewrite the ?v= content stamps on CSS and JS links
 npm run check     # fail if any stamp is stale (pre-push gate)
 ```
 
+## Using it
+
+### Open a tool
+
+1. Open Octopus Tools.
+2. You should now see the heading **Octopus Tools** and a card for each tool.
+3. Press the card you want. The top bar also has short names: **Home**, **Speed Reader**, **Typing**, **Hash**, **Base Conv**, **Subnet**, **Network**, **Calc**, **Fractals**, **Sky**, and **Password**.
+
+### Make a password
+
+1. Press **Password** in the top bar, or the **Password Generator** card.
+2. You should now see the heading **Password Generator** and a password already filled in.
+3. Press **Password**, **Passphrase**, or **PIN** to pick the kind.
+4. Press **↻** if you want another one.
+5. Press **Copy**.
+6. You should now see the button say **Copied**.
+
+### Hash some text
+
+1. Press **Hash** in the top bar, or the **Hash Generator** card.
+2. You should now see the heading **Hash Generator**, with **Text** and **Hex bytes**.
+3. Leave **Text** selected, or press **Hex bytes** if you are hashing hex.
+4. Type or paste into the box.
+5. You should now see a hash on each row.
+6. Press **Copy** next to the hash you want.
+7. You should now see that button say **Copied!**
+
+### Convert a number
+
+1. Press **Base Conv**, or the **Base Converter** card.
+2. You should now see the heading **Base Converter**.
+3. Type a number in the box.
+4. Open **From** and pick the base you have.
+5. Open **to** and pick the base you want.
+6. You should now see **Answer** and **The working**.
+7. Press **Copy** next to **Answer**.
+8. You should now see that button say **Copied**.
+
+### Work out a subnet
+
+1. Press **Subnet**, or the **Subnet Calculator** card.
+2. You should now see the heading **Subnet Calculator** and the heading **Address**.
+3. Type an address in the box, with its prefix if you know it.
+4. Drag the **Prefix** slider if you want a different size.
+5. You should now see **The block** and **The working** update.
+6. Under **Cut it up**, open the list and pick how to divide the block.
+7. Under **Work backwards**, type a host count in **I need room for**.
+8. You should now see a result under that heading.
+
+### Take a typing test
+
+1. Press **Typing**.
+2. You should now see the heading **Typing** and the tabs **Test**, **Training**, **Code**, and **History**.
+3. Press **Test**.
+4. Press **30 s**, or another time.
+5. Click the typing box.
+6. Type the words on the screen.
+7. You should now see the heading **Result** when the time ends.
+8. Press **New text** for a new passage, or **Same text again** to repeat it.
+
+### Practise your weak keys
+
+1. Press **Typing**.
+2. Press **Training**.
+3. You should now see **Drill my weak keys**.
+4. Press **Drill my weak keys**.
+5. If you have missed some keys, you should now see a title that starts with **Weak-key drill:**.
+6. If you have not, you should now see **No weak keys yet — keep typing. A key needs at least 8 presses and one mistake to show up here.**
+
+### Read with the speed reader
+
+1. Press **Speed Reader**.
+2. You should now see the heading **Speed Reader**.
+3. Press **✏️ Paste Text**.
+4. Paste the text into the box.
+5. Press **Use This Text**.
+6. Press **300** if you want about 300 words a minute, or press another speed.
+7. Press the play button. Its name is **Play/Pause**.
+8. You should now see one word at a time.
+
+### Look at the sky
+
+1. Press **Sky**, or the **Sky Tonight** card.
+2. You should now see the heading **Sky tonight**, and the buttons **Now**, **Play**, and **Look mode**.
+3. Press **Now**.
+4. Press **Use my location** if you want the sky for where you are, and allow it if the browser asks.
+5. Tap a star or a planet.
+6. You should now see its name where the page said **Tap something in the sky**.
+
+### Turn a timestamp into a date
+
+1. Press **Calc**, or the **Tech Calculators** card.
+2. You should now see the heading **Tech Calculators**.
+3. Find **Unix timestamp ⇔ date**.
+4. Press **Now**.
+5. You should now see the current timestamp in **Timestamp**, and the matching date under it.
+6. Or type a timestamp in **Timestamp**, or a date in **Date**, and read the other one.
+
+### Download an app shared with you
+
+1. Press the **Downloads** card.
+2. You should now see the heading **Downloads**.
+3. If the page says **Sign in to see the apps shared with you.**, press **Sign in** and finish signing in.
+4. If the page cannot load, press **Try again**.
+5. Press **Download** on the file you want.
+6. Press **Check the file** if you want the checksum.
+7. You should now see the file name and **Download**. The install notes under **How to install** are on the card when that app has them.
+
+### Ask for the resume
+
+1. Press the **Resume studio** card.
+2. You should now see the heading **Resume studio** and the button **Request the resume**.
+3. Type your name in **Name**.
+4. Type your email in **Email**.
+5. Type why you need it in **What is it for?**.
+6. Press **Request the resume**.
+7. You should now see **Request sent. The owner will read it.**
+
+### Edit the resume (admin)
+
+1. On **Resume studio**, press **Sign in** and finish signing in.
+2. You should now see **This copy stays on your account. Nothing here is in git.** plus **Upload**, **Save**, **Download**, and **Tailor**.
+3. Press the **Upload a .docx** box.
+4. Choose the file.
+5. Press **Upload**.
+6. You should now see **Uploaded.**
+7. Edit the text in **Resume**.
+8. Press **Save**.
+9. You should now see **Saved.**
+10. Press **Download** when you want a file.
+
+### Fit the resume to a job (admin)
+
+1. Paste a job posting in **Job posting**.
+2. Press **Tailor**.
+3. You should now see **Draft ready. It is not saved until you use it.**
+4. Press **Use this version** if that draft should become the resume.
+5. You should now see **That version is saved.**
+
+### Answer a resume request (admin)
+
+1. Under **Requests**, press **Send resume** or **Dismiss** on one request.
+2. You should now see the list refresh. If mail cannot send, you should see a line that starts **Mail is not set up.**
+
 ## Map
 
 - `public/*.html`: one page per tool plus `index.html` (the home grid). Page-specific CSS and the glue script are inline; the logic lives in `public/scripts/`.
