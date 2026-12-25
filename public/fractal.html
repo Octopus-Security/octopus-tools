@@ -73,6 +73,7 @@
     /* The small map is dragged, so it leaves the same path. */
     @media (max-width: 640px), (pointer: coarse) { .fx-mini { width: calc(100% - 3.5rem); } }
     #fxMini { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    /* layout-ok: neg-margin: an 18px ring centred on a point (half its size back), not a block beside a neighbour */
     #fxMark { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; }
     #fxText { width: 100%; min-height: 120px; }
   </style>

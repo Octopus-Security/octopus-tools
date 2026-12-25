@@ -1,4 +1,4 @@
-/* vendored from octopus-kit v0.6.0 ui/dialog.js | sha256:4a375ff587145bf712a846e85e3627bef17a7e8adcb7182999de4cc2506ae006 | DO NOT EDIT: node tools/kit-sync.mjs */
+/* vendored from octopus-kit v0.8.0 ui/dialog.js | sha256:4a375ff587145bf712a846e85e3627bef17a7e8adcb7182999de4cc2506ae006 | DO NOT EDIT: node tools/kit-sync.mjs */
 /*! octopus-kit ui/dialog.js: themed alert / confirm / prompt / toast. Zero dependencies.
  *
  * One file, three ways to load it:

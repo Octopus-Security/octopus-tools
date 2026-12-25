@@ -24,7 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const KIT_TAG = 'v0.6.0';
+export const KIT_TAG = 'v0.8.0';
 const FILES = [
   { src: 'ui/dialog.js',  dest: 'public/scripts/kit-dialog.js' },
   { src: 'ui/dialog.css', dest: 'public/styles/kit-dialog.css' },

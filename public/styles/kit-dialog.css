@@ -1,4 +1,4 @@
-/* vendored from octopus-kit v0.6.0 ui/dialog.css | sha256:b9d8b0f71b1f76f06acc6893262bee3fb5079038900716eba7118f453432bb06 | DO NOT EDIT: node tools/kit-sync.mjs */
+/* vendored from octopus-kit v0.8.0 ui/dialog.css | sha256:37b941d751bacb0f281f2033b99a5cfc308775b37ee65a4dc5b094b2545c2793 | DO NOT EDIT: node tools/kit-sync.mjs */
 /* octopus-kit ui/dialog.css: styling for ui/dialog.js (alert / confirm / prompt / toast).
  *
  * Built on the kit's .o-modal and .o-toast (ui/components.css), which load fine alongside this file but are
@@ -143,13 +143,17 @@ html .o-dialog-toasts {
   .o-modal.o-dialog[open] { animation: o-dialog-in 160ms ease-out; }
 }
 
-/* ---- Phones: bottom sheet ---- */
+/* ---- Phones: a card that floats just above the bottom edge ----
+   Not a sheet glued to the edge: that one had no bottom border and ran under the phone's own nav bar,
+   so a danger dialog looked unfinished (owner, 2026-12-21). Full border, all corners round, 12px clear
+   of the screen edges and the nav bar. */
 @media (max-width: 767.98px) {
   .o-modal.o-dialog {
-    max-width: 100%; margin: auto 0 0; border-radius: var(--o-radius-lg, 14px) var(--o-radius-lg, 14px) 0 0;
-    border-bottom: 0;
-    padding: 20px max(16px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-    max-height: 90vh; max-height: 90dvh;
+    width: calc(100% - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-width: none;
+    margin: auto auto max(12px, env(safe-area-inset-bottom, 0px));
+    border-radius: var(--o-radius-lg, 14px);
+    padding: 20px 16px;
+    max-height: calc(90vh - env(safe-area-inset-bottom, 0px)); max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px));
   }
   .o-dialog .o-dialog__actions { flex-direction: column-reverse; }
   .o-dialog .o-dialog__btn { width: 100%; }
@@ -176,6 +180,7 @@ html .o-dialog-toasts {
 .o-toast.o-dialog-toast.o-toast--warn { border-left-color: var(--od-danger); }
 .o-dialog-toast__msg { flex: 1 1 auto; min-width: 0; }
 .o-dialog-toast__close {
+  /* layout-ok: neg-margin: vertical only, so the 44px tap target fits a one-line toast; nothing sits above or below it. */
   flex: none; min-width: 44px; min-height: 44px; margin: -10px 0;
   font: inherit; font-size: 1.4rem; line-height: 1; background: none; border: 0; border-radius: 8px;
   color: var(--od-muted); cursor: pointer;
